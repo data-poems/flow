@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" type="image/x-icon" href="/assets/images/favicon.ico">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global Trade - Hierarchical Edge Bundling</title>
+
+    <!-- Open Graph / Social Media Meta Tags -->
+    <meta property="og:title" content="Data Poem: Hierarchical Edge Bundling">
+    <meta property="og:description" content="economic threads woven through hierarchical space, revealing the hidden architecture of global trade">
+    <meta property="og:image" content="https://dr.eamer.dev/datavis/poems/social-cards/trade-bundling.png">
+    <meta property="og:url" content="https://dr.eamer.dev/datavis/poems/flow/bundling.html">
+    <meta property="og:type" content="website">
+
+    <!-- Twitter Card Meta Tags -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Data Poem: Hierarchical Edge Bundling">
+    <meta name="twitter:description" content="economic threads woven through hierarchical space, revealing the hidden architecture of global trade">
+    <meta name="twitter:image" content="https://dr.eamer.dev/datavis/poems/social-cards/trade-bundling.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #0a0e1a;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .title {
+            position: fixed;
+            top: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 11px;
+            color: #3a4550;
+            letter-spacing: 3px;
+            z-index: 100;
+            text-align: center;
+            font-family: 'Open Sans', sans-serif;
+            font-weight: 600;
+        }
+
+        #canvas { display: block; }
+        
+        .btn-icon {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 2rem;
+            height: 2rem;
+            border-radius: 50%;
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            color: #3b82f6;
+            font-size: 1rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            z-index: 10;
+        }
+        .btn-icon:hover {
+            background: rgba(59, 130, 246, 0.2);
+            transform: scale(1.05);
+        }
+
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.85);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+            backdrop-filter: blur(8px);
+        }
+        .modal-overlay.active { display: flex; }
+
+        .modal {
+            background: rgba(10, 14, 26, 0.98);
+            border: 1px solid rgba(59, 130, 246, 0.2);
+            border-radius: 12px;
+            padding: 2rem;
+            max-width: 500px;
+            width: 90%;
+            max-height: 85vh;
+            overflow-y: auto;
+            color: #fff;
+            font-family: 'Open Sans', sans-serif;
+        }
+        .modal h2 {
+            font-size: 1.25rem;
+            margin-bottom: 1rem;
+            color: #3b82f6;
+        }
+        .modal p {
+            margin-bottom: 1rem;
+            line-height: 1.6;
+            font-size: 0.875rem;
+            color: #ccc;
+        }
+
+        .modal-controls {
+            background: rgba(59, 130, 246, 0.05);
+            border: 1px solid rgba(59, 130, 246, 0.1);
+            border-radius: 8px;
+            padding: 1rem;
+            margin: 1rem 0;
+        }
+
+        #bundling-slider {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #ccc;
+            font-size: 0.875rem;
+        }
+        input[type="range"] {
+            flex: 1;
+            min-width: 150px;
+        }
+        #bundle-value {
+            color: #3b82f6;
+            font-weight: 600;
+            min-width: 3ch;
+        }
+
+        .close-btn {
+            margin-top: 1.5rem;
+            padding: 0.625rem 1.5rem;
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            color: #3b82f6;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.875rem;
+            font-weight: 600;
+            transition: all 0.2s;
+            width: 100%;
+        }
+        .close-btn:hover {
+            background: rgba(59, 130, 246, 0.2);
+        }
+
+        #tooltip {
+            position: absolute;
+            background: rgba(10, 14, 26, 0.98);
+            border: 1px solid rgba(255,255,255,0.15);
+            padding: 14px 18px;
+            color: #fff;
+            font-size: 11px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s;
+            z-index: 20;
+            min-width: 220px;
+        }
+        #tooltip h3 { font-size: 14px; margin-bottom: 10px; color: #3b82f6; }
+        #tooltip .stat { display: flex; justify-content: space-between; margin: 5px 0; color: #888; }
+    </style>
+</head>
+<body>
+    <div class="title">global trade: hierarchical edge bundling</div>
+    <canvas id="canvas"></canvas>
+    <div id="tooltip"></div>
+    <div class="btn-icon" id="info-btn">?</div>
+
+    <div class="modal-overlay" id="modal-overlay">
+        <div class="modal">
+            <h2>Hierarchical Edge Bundling</h2>
+            <p>Trade flows bundled by region hierarchy. Countries arranged in circular layout with arc segments sized by trade volume. Edges bundle through regional control points.</p>
+
+            <p style="font-size: 0.75rem; margin-top: 1.5rem; margin-bottom: 0.5rem; color: #3b82f6; font-weight: 600;">Bundling Control</p>
+            <div class="modal-controls">
+                <div id="bundling-slider">
+                    <span>Strength:</span>
+                    <input type="range" id="bundle-strength" min="0" max="100" value="80">
+                    <span id="bundle-value">0.80</span>
+                </div>
+            </div>
+
+            <p style="font-size: 0.75rem; margin-top: 1.5rem; margin-bottom: 0.75rem; color: #3b82f6; font-weight: 600;">How to Explore</p>
+            <div style="font-size: 0.875rem; line-height: 1.6;">
+                • <strong>Hover</strong> over arc segments to see country details<br>
+                • Arc width represents trade volume<br>
+                • Adjust bundling strength to see different layouts
+            </div>
+
+            <p style="font-size: 0.75rem; margin-top: 1.5rem; margin-bottom: 0.5rem; color: #888;">Data: CEPII Gravity V202211 (2020)</p>
+
+            <div style="border-top: 1px solid rgba(255,255,255,0.1); padding-top: 1rem; margin-top: 1.5rem;">
+                <div style="display: flex; gap: 1.5rem; flex-wrap: wrap; font-size: 0.875rem;">
+                    <a href="https://lukesteuber.com" target="_blank" rel="noopener"
+                       style="color: #3b82f6; text-decoration: none; display: flex; align-items: center; gap: 0.5rem;">
+                        <span>Created by Luke Steuber</span>
+                        <span style="opacity: 0.7;">↗</span>
+                    </a>
+                    <a href="https://dr.eamer.dev/datavis" target="_blank" rel="noopener"
+                       style="color: #3b82f6; text-decoration: none; display: flex; align-items: center; gap: 0.5rem;">
+                        <span>More visualizations</span>
+                        <span style="opacity: 0.7;">↗</span>
+                    </a>
+                </div>
+            </div>
+
+            <button class="close-btn" id="close-modal">Close</button>
+        </div>
+    </div>
+
+    <script src="trade-data-real.js"></script>
+    <script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const tooltip = document.getElementById('tooltip');
+
+let nodes = [];
+let edges = [];
+let regionNodes = {};
+let hoveredNode = null;
+let centerX, centerY, radius;
+let bundleStrength = 0.8;
+
+const regions = ['asia', 'europe', 'americas', 'africa', 'oceania', 'mideast'];
+const regionColors = {
+    'asia': '#ef4444',
+    'europe': '#22c55e',
+    'americas': '#3b82f6',
+    'africa': '#f59e0b',
+    'oceania': '#8b5cf6',
+    'mideast': '#ec4899'
+};
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    centerX = canvas.width / 2;
+    centerY = canvas.height / 2;
+    radius = Math.min(canvas.width, canvas.height) * 0.38;
+    initData();
+}
+
+function initData() {
+    // Calculate total trade for each country
+    const countryTrade = {};
+    COUNTRIES.forEach(c => {
+        countryTrade[c.id] = { 
+            country: c, 
+            exports: 0, 
+            imports: 0, 
+            total: 0 
+        };
+    });
+    
+    TRADE_FLOWS.forEach(flow => {
+        if (countryTrade[flow.from]) {
+            countryTrade[flow.from].exports += flow.value;
+            countryTrade[flow.from].total += flow.value;
+        }
+        if (countryTrade[flow.to]) {
+            countryTrade[flow.to].imports += flow.value;
+            countryTrade[flow.to].total += flow.value;
+        }
+    });
+    
+    // Use ALL countries
+    let filteredCountries = Object.values(countryTrade)
+        .map(ct => ({ ...ct.country, totalTrade: ct.total, exports: ct.exports, imports: ct.imports }))
+        .filter(c => c.totalTrade > 0)
+        .sort((a, b) => {
+            const regionA = regions.indexOf(a.region);
+            const regionB = regions.indexOf(b.region);
+            if (regionA !== regionB) return regionA - regionB;
+            return b.totalTrade - a.totalTrade;
+        });
+    
+    // Calculate angles for each country
+    const angleStep = (Math.PI * 2) / filteredCountries.length;
+    nodes = filteredCountries.map((country, i) => {
+        const angle = i * angleStep - Math.PI / 2;
+        return {
+            ...country,
+            angle,
+            x: centerX + Math.cos(angle) * radius,
+            y: centerY + Math.sin(angle) * radius,
+            color: regionColors[country.region] || '#888'
+        };
+    });
+    
+    // Create region control nodes
+    regionNodes = {};
+    regions.forEach((region, i) => {
+        const regionCountries = nodes.filter(n => n.region === region);
+        if (regionCountries.length === 0) return;
+        
+        const avgAngle = regionCountries.reduce((sum, n) => sum + n.angle, 0) / regionCountries.length;
+        const regionRadius = radius * 0.5;
+        
+        regionNodes[region] = {
+            region,
+            x: centerX + Math.cos(avgAngle) * regionRadius,
+            y: centerY + Math.sin(avgAngle) * regionRadius,
+            color: regionColors[region]
+        };
+    });
+    
+    // Create edges from trade flows
+    const countryIds = new Set(filteredCountries.map(c => c.id));
+    edges = TRADE_FLOWS
+        .filter(f => countryIds.has(f.from) && countryIds.has(f.to))
+        .map(f => {
+            const source = nodes.find(n => n.id === f.from);
+            const target = nodes.find(n => n.id === f.to);
+            if (source && target) {
+                return {
+                    source,
+                    target,
+                    value: f.value,
+                    sourceRegion: regionNodes[source.region],
+                    targetRegion: regionNodes[target.region]
+                };
+            }
+            return null;
+        })
+        .filter(e => e !== null);
+}
+
+function getBundledPath(edge) {
+    const { source, target, sourceRegion, targetRegion } = edge;
+    
+    if (!sourceRegion || !targetRegion) {
+        return [source, target];
+    }
+    
+    // If same region, bundle less
+    const strength = source.region === target.region ? bundleStrength * 0.3 : bundleStrength;
+    
+    // Create path through region nodes
+    const path = [source];
+    
+    if (strength > 0.1) {
+        // Add source region control point
+        path.push({
+            x: source.x + (sourceRegion.x - source.x) * strength,
+            y: source.y + (sourceRegion.y - source.y) * strength
+        });
+        
+        // If different regions, add both region nodes
+        if (source.region !== target.region) {
+            path.push({
+                x: sourceRegion.x + (targetRegion.x - sourceRegion.x) * 0.5,
+                y: sourceRegion.y + (targetRegion.y - sourceRegion.y) * 0.5
+            });
+        }
+        
+        // Add target region control point
+        path.push({
+            x: target.x + (targetRegion.x - target.x) * strength,
+            y: target.y + (targetRegion.y - target.y) * strength
+        });
+    }
+    
+    path.push(target);
+    return path;
+}
+
+function drawEdge(edge, highlight = false) {
+    const { value } = edge;
+    const path = getBundledPath(edge);
+    
+    if (path.length < 2) return;
+    
+    const maxValue = Math.max(...edges.map(e => e.value));
+    const thickness = Math.max(0.3, (value / maxValue) * 3);
+    
+    ctx.globalAlpha = highlight ? 0.85 : 0.55;
+    ctx.strokeStyle = highlight ? '#3b82f6' : (edge.source.color || '#888');
+    ctx.lineWidth = highlight ? thickness * 2 : thickness;
+    
+    // Draw smooth curve through path
+    ctx.beginPath();
+    ctx.moveTo(path[0].x, path[0].y);
+    
+    if (path.length === 2) {
+        ctx.lineTo(path[1].x, path[1].y);
+    } else {
+        // Smooth curve through control points
+        for (let i = 1; i < path.length - 1; i++) {
+            const xc = (path[i].x + path[i + 1].x) / 2;
+            const yc = (path[i].y + path[i + 1].y) / 2;
+            ctx.quadraticCurveTo(path[i].x, path[i].y, xc, yc);
+        }
+        ctx.lineTo(path[path.length - 1].x, path[path.length - 1].y);
+    }
+    
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+}
+
+function drawNode(node, highlight = false) {
+    const { x, y, angle, color, id, totalTrade } = node;
+    
+    // Calculate arc segment size based on trade volume
+    const maxTrade = Math.max(...nodes.map(n => n.totalTrade || 0));
+    const arcWidth = Math.max(3, (totalTrade / maxTrade) * 12);
+    const arcLength = 0.05; // radians
+    
+    // Draw arc segment on the circle
+    ctx.globalAlpha = highlight ? 1 : 0.7;
+    ctx.strokeStyle = highlight ? '#fff' : (color || '#888');
+    ctx.lineWidth = highlight ? arcWidth * 1.5 : arcWidth;
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, radius, angle - arcLength / 2, angle + arcLength / 2);
+    ctx.stroke();
+
+    // Draw label for all countries
+    const labelRadius = radius + 20;
+    const lx = centerX + Math.cos(angle) * labelRadius;
+    const ly = centerY + Math.sin(angle) * labelRadius;
+
+    ctx.save();
+    ctx.translate(lx, ly);
+
+    // Rotate text to follow circle tangent (radial outward)
+    let textAngle = angle;
+    // Flip text on left side so it reads left-to-right
+    if (angle > Math.PI / 2 && angle < Math.PI * 1.5) {
+        textAngle += Math.PI;
+        ctx.textAlign = 'right';
+    } else {
+        ctx.textAlign = 'left';
+    }
+    ctx.rotate(textAngle);
+
+    ctx.fillStyle = highlight ? '#fff' : '#888';
+    ctx.font = `${highlight ? 'bold ' : ''}${highlight ? 10 : 8}px JetBrains Mono, monospace`;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(id, 0, 0);
+
+    ctx.restore();
+    
+    ctx.globalAlpha = 1;
+}
+
+function pointInNode(px, py, node) {
+    const dx = px - centerX;
+    const dy = py - centerY;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    
+    if (Math.abs(dist - radius) > 30) return false;
+    
+    let angle = Math.atan2(dy, dx);
+    const nodeAngle = node.angle;
+    
+    // Normalize angles
+    if (angle < 0) angle += Math.PI * 2;
+    let normNodeAngle = nodeAngle < 0 ? nodeAngle + Math.PI * 2 : nodeAngle;
+    
+    const angleDiff = Math.abs(angle - normNodeAngle);
+    return angleDiff < 0.1 || angleDiff > Math.PI * 2 - 0.1;
+}
+
+function render() {
+    ctx.fillStyle = '#0a0e1a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // Draw center circle
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    ctx.stroke();
+    
+    // Draw edges
+    edges.forEach(edge => {
+        const isConnected = hoveredNode && 
+            (edge.source.id === hoveredNode.id || edge.target.id === hoveredNode.id);
+        drawEdge(edge, isConnected);
+    });
+    
+    // Draw nodes
+    nodes.forEach(node => {
+        drawNode(node, node === hoveredNode);
+    });
+    
+    requestAnimationFrame(render);
+}
+
+// Mouse events
+canvas.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    
+    hoveredNode = null;
+    for (const node of nodes) {
+        if (pointInNode(mx, my, node)) {
+            hoveredNode = node;
+            break;
+        }
+    }
+    
+    if (hoveredNode) {
+        const connectedEdges = edges.filter(e => 
+            e.source.id === hoveredNode.id || e.target.id === hoveredNode.id
+        );
+        const totalFlow = connectedEdges.reduce((s, e) => s + e.value, 0);
+        
+        tooltip.style.opacity = '1';
+        tooltip.style.left = Math.min(e.clientX + 15, window.innerWidth - 280) + 'px';
+        tooltip.style.top = Math.min(e.clientY + 15, window.innerHeight - 200) + 'px';
+
+        // Get full country name from COUNTRIES array
+        const countryData = COUNTRIES.find(c => c.id === hoveredNode.id);
+        const fullName = countryData ? countryData.name : hoveredNode.name || hoveredNode.id;
+
+        tooltip.innerHTML = `
+            <h3>${fullName}</h3>
+            <div class="stat"><span>Region</span><span>${hoveredNode.region}</span></div>
+            <div class="stat"><span>Trade Partners</span><span>${connectedEdges.length}</span></div>
+            <div class="stat"><span>Total Trade</span><span>$${hoveredNode.totalTrade.toFixed(1)}B</span></div>
+        `;
+    } else {
+        tooltip.style.opacity = '0';
+    }
+});
+
+// Bundling strength control
+document.getElementById('bundle-strength').addEventListener('input', function() {
+    bundleStrength = this.value / 100;
+    document.getElementById('bundle-value').textContent = bundleStrength.toFixed(2);
+});
+
+// Modal controls
+const infoBtn = document.getElementById('info-btn');
+const modalOverlay = document.getElementById('modal-overlay');
+const closeModal = document.getElementById('close-modal');
+
+infoBtn.addEventListener('click', () => {
+    modalOverlay.classList.add('active');
+});
+
+closeModal.addEventListener('click', () => {
+    modalOverlay.classList.remove('active');
+});
+
+modalOverlay.addEventListener('click', (e) => {
+    if (e.target === modalOverlay) {
+        modalOverlay.classList.remove('active');
+    }
+});
+
+resize();
+window.addEventListener('resize', resize);
+render();
+    </script>
+</body>
+</html>

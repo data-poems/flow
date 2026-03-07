@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" type="image/x-icon" href="/assets/images/favicon.ico">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global Trade - Flow Field</title>
+
+    <!-- Open Graph / Social Media Meta Tags -->
+    <meta property="og:title" content="Data Poem: All Roads">
+    <meta property="og:description" content="trade routes by distance to source">
+    <meta property="og:image" content="https://dr.eamer.dev/datavis/poems/social-cards/all-roads.png">
+    <meta property="og:url" content="https://dr.eamer.dev/datavis/poems/flow/">
+    <meta property="og:type" content="website">
+
+    <!-- Twitter Card Meta Tags -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Data Poem: All Roads">
+    <meta name="twitter:description" content="trade routes by distance to source">
+    <meta name="twitter:image" content="https://dr.eamer.dev/datavis/poems/social-cards/all-roads.png">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #0a0e1a;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .title {
+            position: fixed;
+            top: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 11px;
+            color: #3a4550;
+            letter-spacing: 3px;
+            z-index: 100;
+            text-align: center;
+            font-family: 'Open Sans', sans-serif;
+            font-weight: 600;
+        }
+
+        #canvas { display: block; }
+        
+        .btn-icon {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 2rem;
+            height: 2rem;
+            border-radius: 50%;
+            background: rgba(6, 182, 212, 0.1);
+            border: 1px solid rgba(6, 182, 212, 0.3);
+            color: #06b6d4;
+            font-size: 1rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            z-index: 10;
+        }
+        .btn-icon:hover {
+            background: rgba(6, 182, 212, 0.2);
+            transform: scale(1.05);
+        }
+
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.85);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+            backdrop-filter: blur(8px);
+        }
+        .modal-overlay.active { display: flex; }
+
+        .modal {
+            background: rgba(10, 14, 26, 0.98);
+            border: 1px solid rgba(6, 182, 212, 0.2);
+            border-radius: 12px;
+            padding: 2rem;
+            max-width: 500px;
+            width: 90%;
+            max-height: 85vh;
+            overflow-y: auto;
+            color: #fff;
+            font-family: 'Open Sans', sans-serif;
+        }
+        .modal h2 {
+            font-size: 1.25rem;
+            margin-bottom: 1rem;
+            color: #06b6d4;
+        }
+        .modal p {
+            margin-bottom: 1rem;
+            line-height: 1.6;
+            font-size: 0.875rem;
+            color: #ccc;
+        }
+
+        .modal-controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin: 1rem 0;
+        }
+        .modal-btn {
+            background: rgba(6, 182, 212, 0.1);
+            border: 1px solid rgba(6, 182, 212, 0.3);
+            color: #06b6d4;
+            padding: 0.5rem 0.75rem;
+            font-size: 0.7rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border-radius: 4px;
+        }
+        .modal-btn:hover {
+            background: rgba(6, 182, 212, 0.2);
+        }
+        .modal-btn.active {
+            background: #06b6d4;
+            color: #000;
+        }
+
+        .close-btn {
+            margin-top: 1.5rem;
+            padding: 0.625rem 1.5rem;
+            background: rgba(6, 182, 212, 0.1);
+            border: 1px solid rgba(6, 182, 212, 0.3);
+            color: #06b6d4;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.875rem;
+            font-weight: 600;
+            transition: all 0.2s;
+            width: 100%;
+        }
+        .close-btn:hover {
+            background: rgba(6, 182, 212, 0.2);
+        }
+
+        #tooltip {
+            position: absolute;
+            background: rgba(10, 14, 26, 0.98);
+            border: 1px solid rgba(255,255,255,0.15);
+            padding: 14px 18px;
+            color: #fff;
+            font-size: 11px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s;
+            z-index: 20;
+            min-width: 220px;
+        }
+        #tooltip h3 { font-size: 14px; margin-bottom: 10px; color: #06b6d4; }
+        #tooltip .stat { display: flex; justify-content: space-between; margin: 5px 0; color: #888; }
+    </style>
+</head>
+<body>
+    <div class="title">global trade: flow field</div>
+    <canvas id="canvas"></canvas>
+    <div id="tooltip"></div>
+    <div class="btn-icon" id="info-btn">?</div>
+
+    <div class="modal-overlay" id="modal-overlay">
+        <div class="modal">
+            <h2>Global Trade Flows</h2>
+            <p>Animated particles show direction and intensity of bilateral trade between countries. Particle density and color represent trade volume.</p>
+
+            <p style="font-size: 0.75rem; margin-top: 1.5rem; margin-bottom: 0.5rem; color: #06b6d4; font-weight: 600;">Density Control</p>
+            <div class="modal-controls">
+                <button class="modal-btn active" data-density="high">High</button>
+                <button class="modal-btn" data-density="medium">Medium</button>
+                <button class="modal-btn" data-density="low">Low</button>
+            </div>
+
+            <p style="font-size: 0.75rem; margin-top: 1rem; margin-bottom: 0.5rem; color: #06b6d4; font-weight: 600;">Motion Trails</p>
+            <div class="modal-controls">
+                <button class="modal-btn active" data-trails="on">On</button>
+                <button class="modal-btn" data-trails="off">Off</button>
+            </div>
+
+            <p style="font-size: 0.75rem; margin-top: 1.5rem; margin-bottom: 0.75rem; color: #06b6d4; font-weight: 600;">How to Interpret</p>
+            <div style="font-size: 0.875rem; line-height: 1.6;">
+                • Particle movement shows trade direction<br>
+                • Particle density indicates trade intensity<br>
+                • Colors represent trading regions
+            </div>
+
+            <p style="font-size: 0.75rem; margin-top: 1.5rem; margin-bottom: 0.5rem; color: #888;">Data: CEPII Gravity V202211 (2020)<br>5,444 flows, $16.5T total volume</p>
+
+            <div style="border-top: 1px solid rgba(255,255,255,0.1); padding-top: 1rem; margin-top: 1.5rem;">
+                <div style="display: flex; gap: 1.5rem; flex-wrap: wrap; font-size: 0.875rem;">
+                    <a href="https://lukesteuber.com" target="_blank" rel="noopener"
+                       style="color: #06b6d4; text-decoration: none; display: flex; align-items: center; gap: 0.5rem;">
+                        <span>Created by Luke Steuber</span>
+                        <span style="opacity: 0.7;">↗</span>
+                    </a>
+                    <a href="https://dr.eamer.dev/datavis" target="_blank" rel="noopener"
+                       style="color: #06b6d4; text-decoration: none; display: flex; align-items: center; gap: 0.5rem;">
+                        <span>More visualizations</span>
+                        <span style="opacity: 0.7;">↗</span>
+                    </a>
+                </div>
+            </div>
+
+            <button class="close-btn" id="close-modal">Close</button>
+        </div>
+    </div>
+
+    <script src="trade-data-real.js"></script>
+    <script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const tooltip = document.getElementById('tooltip');
+
+let nodes = [];
+let flowField = [];
+let particles = [];
+let hoveredNode = null;
+let particleDensity = 'high';
+let showTrails = true;
+let time = 0;
+
+const GRID_SIZE = 20;
+let gridCols, gridRows;
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    gridCols = Math.ceil(canvas.width / GRID_SIZE);
+    gridRows = Math.ceil(canvas.height / GRID_SIZE);
+    initData();
+}
+
+function initData() {
+    // Use top 50 countries for cleaner visualization
+    const filteredCountries = COUNTRIES.slice().sort((a, b) => b.gdp - a.gdp).slice(0, 50);
+    
+    // Position countries in grid
+    const padding = 60;
+    const width = canvas.width - padding * 2;
+    const height = canvas.height - padding * 2;
+    
+    nodes = filteredCountries.map((country, i) => {
+        return {
+            ...country,
+            x: padding + (Math.random() * 0.3 + i / filteredCountries.length * 0.7) * width,
+            y: padding + Math.random() * height,
+            nodeRadius: 3 + Math.sqrt(country.gdp / 1000)
+        };
+    });
+    
+    // Compute flow field from trade data
+    computeFlowField();
+    
+    // Initialize particles
+    const densityMap = { high: 3000, medium: 1500, low: 500 };
+    const particleCount = densityMap[particleDensity];
+    
+    particles = [];
+    for (let i = 0; i < particleCount; i++) {
+        particles.push(createParticle());
+    }
+}
+
+function computeFlowField() {
+    flowField = [];
+    
+    for (let row = 0; row < gridRows; row++) {
+        flowField[row] = [];
+        for (let col = 0; col < gridCols; col++) {
+            const x = col * GRID_SIZE + GRID_SIZE / 2;
+            const y = row * GRID_SIZE + GRID_SIZE / 2;
+            
+            // Compute vector from trade flows
+            let vx = 0;
+            let vy = 0;
+            let totalWeight = 0;
+            
+            TRADE_FLOWS.forEach(flow => {
+                const source = nodes.find(n => n.id === flow.from);
+                const target = nodes.find(n => n.id === flow.to);
+                
+                if (!source || !target) return;
+                
+                // Distance from point to flow line
+                const dx = target.x - source.x;
+                const dy = target.y - source.y;
+                const length = Math.sqrt(dx * dx + dy * dy);
+                
+                if (length === 0) return;
+                
+                // Normalized direction
+                const dirX = dx / length;
+                const dirY = dy / length;
+                
+                // Distance to source
+                const distToSource = Math.sqrt((x - source.x) ** 2 + (y - source.y) ** 2);
+                
+                // Influence decreases with distance
+                const influence = flow.value / (1 + distToSource / 100);
+                
+                vx += dirX * influence;
+                vy += dirY * influence;
+                totalWeight += influence;
+            });
+            
+            if (totalWeight > 0) {
+                vx /= totalWeight;
+                vy /= totalWeight;
+            }
+            
+            // Add some noise
+            const noise = (Math.sin(col * 0.1) * Math.cos(row * 0.1)) * 0.1;
+            vx += noise;
+            vy += noise;
+            
+            // Normalize
+            const mag = Math.sqrt(vx * vx + vy * vy);
+            if (mag > 0) {
+                vx /= mag;
+                vy /= mag;
+            }
+            
+            flowField[row][col] = { vx, vy, magnitude: mag };
+        }
+    }
+}
+
+function createParticle() {
+    return {
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        vx: 0,
+        vy: 0,
+        life: Math.random() * 100 + 50,
+        maxLife: 150,
+        size: 1 + Math.random() * 2,
+        color: getRandomColor()
+    };
+}
+
+function getRandomColor() {
+    const colors = ['#3b82f6', '#ef4444', '#22c55e', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4'];
+    return colors[Math.floor(Math.random() * colors.length)];
+}
+
+function getFlowVector(x, y) {
+    const col = Math.floor(x / GRID_SIZE);
+    const row = Math.floor(y / GRID_SIZE);
+    
+    if (row < 0 || row >= gridRows || col < 0 || col >= gridCols) {
+        return { vx: 0, vy: 0 };
+    }
+    
+    return flowField[row][col];
+}
+
+function updateParticles() {
+    particles.forEach(particle => {
+        // Get flow vector at particle position
+        const flow = getFlowVector(particle.x, particle.y);
+        
+        // Update velocity
+        const acceleration = 0.5;
+        particle.vx += flow.vx * acceleration;
+        particle.vy += flow.vy * acceleration;
+        
+        // Limit speed
+        const speed = Math.sqrt(particle.vx * particle.vx + particle.vy * particle.vy);
+        const maxSpeed = 3;
+        if (speed > maxSpeed) {
+            particle.vx = (particle.vx / speed) * maxSpeed;
+            particle.vy = (particle.vy / speed) * maxSpeed;
+        }
+        
+        // Update position
+        particle.x += particle.vx;
+        particle.y += particle.vy;
+        
+        // Age particle
+        particle.life--;
+        
+        // Respawn if dead or out of bounds
+        if (particle.life <= 0 || 
+            particle.x < 0 || particle.x > canvas.width ||
+            particle.y < 0 || particle.y > canvas.height) {
+            Object.assign(particle, createParticle());
+        }
+    });
+}
+
+function drawParticles() {
+    particles.forEach(particle => {
+        const alpha = Math.min(1, particle.life / 50);
+        ctx.globalAlpha = alpha * 0.8;
+        
+        // Highlight particles near hovered node
+        if (hoveredNode) {
+            const dx = particle.x - hoveredNode.x;
+            const dy = particle.y - hoveredNode.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            
+            if (dist < 100) {
+                ctx.fillStyle = '#06b6d4';
+                ctx.globalAlpha = 1;
+            } else {
+                ctx.fillStyle = particle.color;
+            }
+        } else {
+            ctx.fillStyle = particle.color;
+        }
+        
+        ctx.beginPath();
+        ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Draw trail
+        if (showTrails) {
+            ctx.strokeStyle = particle.color;
+            ctx.lineWidth = 0.5;
+            ctx.beginPath();
+            ctx.moveTo(particle.x, particle.y);
+            ctx.lineTo(particle.x - particle.vx * 3, particle.y - particle.vy * 3);
+            ctx.stroke();
+        }
+    });
+    
+    ctx.globalAlpha = 1;
+}
+
+function drawNodes() {
+    nodes.forEach(node => {
+        const highlight = node === hoveredNode;
+        
+        // Glow for highlighted
+        if (highlight) {
+            const glow = ctx.createRadialGradient(node.x, node.y, 0, node.x, node.y, node.nodeRadius * 3);
+            glow.addColorStop(0, 'rgba(6,182,212,0.5)');
+            glow.addColorStop(1, 'transparent');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(node.x, node.y, node.nodeRadius * 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        
+        // Node circle
+        ctx.fillStyle = highlight ? '#fff' : node.color;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, highlight ? node.nodeRadius * 1.3 : node.nodeRadius, 0, Math.PI * 2);
+        ctx.fill();
+        
+        ctx.strokeStyle = highlight ? '#fff' : 'rgba(255,255,255,0.3)';
+        ctx.lineWidth = highlight ? 2 : 1;
+        ctx.stroke();
+    });
+}
+
+function pointInNode(px, py, node) {
+    const dx = px - node.x;
+    const dy = py - node.y;
+    return Math.sqrt(dx * dx + dy * dy) <= node.nodeRadius * 1.5;
+}
+
+function render() {
+    time += 0.016;
+    
+    // Fade effect for trails
+    if (showTrails) {
+        ctx.fillStyle = 'rgba(10, 14, 26, 0.05)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    } else {
+        ctx.fillStyle = '#0a0e1a';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    
+    updateParticles();
+    drawParticles();
+    // drawNodes(); // Hidden: focus on flow field only
+
+    requestAnimationFrame(render);
+}
+
+// Mouse events - disabled since nodes are hidden
+// canvas.addEventListener('mousemove', (e) => {
+//     const rect = canvas.getBoundingClientRect();
+//     const mx = e.clientX - rect.left;
+//     const my = e.clientY - rect.top;
+//
+//     hoveredNode = null;
+//     for (const node of nodes) {
+//         if (pointInNode(mx, my, node)) {
+//             hoveredNode = node;
+//             break;
+//         }
+//     }
+//
+//     if (hoveredNode) {
+//         const trades = TRADE_FLOWS.filter(f =>
+//             f.from === hoveredNode.id || f.to === hoveredNode.id
+//         );
+//         const totalTrade = trades.reduce((s, t) => s + t.value, 0);
+//
+//         tooltip.style.opacity = '1';
+//         tooltip.style.left = Math.min(e.clientX + 15, window.innerWidth - 250) + 'px';
+//         tooltip.style.top = Math.min(e.clientY + 15, window.innerHeight - 200) + 'px';
+//         tooltip.innerHTML = `
+//             <h3>${hoveredNode.name}</h3>
+//             <div class="stat"><span>GDP</span><span>$${hoveredNode.gdp >= 1000 ? (hoveredNode.gdp / 1000).toFixed(1) + 'T' : hoveredNode.gdp + 'B'}</span></div>
+//             <div class="stat"><span>Trade Partners</span><span>${trades.length}</span></div>
+//             <div class="stat"><span>Total Trade</span><span>$${totalTrade}B</span></div>
+//             <div class="stat"><span>Region</span><span>${hoveredNode.region}</span></div>
+//         `;
+//     } else {
+//         tooltip.style.opacity = '0';
+//     }
+// });
+
+// Controls (now in modal)
+document.querySelectorAll('.modal-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        if (this.dataset.density) {
+            document.querySelectorAll('[data-density]').forEach(b => b.classList.remove('active'));
+            this.classList.add('active');
+            particleDensity = this.dataset.density;
+            initData();
+        } else if (this.dataset.trails) {
+            document.querySelectorAll('[data-trails]').forEach(b => b.classList.remove('active'));
+            this.classList.add('active');
+            showTrails = this.dataset.trails === 'on';
+        }
+    });
+});
+
+// Modal controls
+const infoBtn = document.getElementById('info-btn');
+const modalOverlay = document.getElementById('modal-overlay');
+const closeModal = document.getElementById('close-modal');
+
+infoBtn.addEventListener('click', () => {
+    modalOverlay.classList.add('active');
+});
+
+closeModal.addEventListener('click', () => {
+    modalOverlay.classList.remove('active');
+});
+
+modalOverlay.addEventListener('click', (e) => {
+    if (e.target === modalOverlay) {
+        modalOverlay.classList.remove('active');
+    }
+});
+
+resize();
+window.addEventListener('resize', resize);
+render();
+    </script>
+</body>
+</html>

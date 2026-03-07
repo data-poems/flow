@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" type="image/x-icon" href="/assets/images/favicon.ico">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global Trade - Chord Diagram</title>
+
+    <!-- Open Graph / Social Media Meta Tags -->
+    <meta property="og:title" content="Data Poem: Chord">
+    <meta property="og:description" content="circular symphony of economic exchange, where nations harmonize through trade">
+    <meta property="og:image" content="https://dr.eamer.dev/datavis/poems/social-cards/trade-chord.png">
+    <meta property="og:url" content="https://dr.eamer.dev/datavis/poems/flow/chord.html">
+    <meta property="og:type" content="website">
+
+    <!-- Twitter Card Meta Tags -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Data Poem: Chord">
+    <meta name="twitter:description" content="circular symphony of economic exchange, where nations harmonize through trade">
+    <meta name="twitter:image" content="https://dr.eamer.dev/datavis/poems/social-cards/trade-chord.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #0a0e1a;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .title {
+            position: fixed;
+            top: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 11px;
+            color: #3a4550;
+            letter-spacing: 3px;
+            z-index: 100;
+            text-align: center;
+            font-family: 'Open Sans', sans-serif;
+            font-weight: 600;
+        }
+
+        #canvas { display: block; }
+        
+        .btn-icon {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 2rem;
+            height: 2rem;
+            border-radius: 50%;
+            background: rgba(236, 72, 153, 0.1);
+            border: 1px solid rgba(236, 72, 153, 0.3);
+            color: #ec4899;
+            font-size: 1rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            z-index: 10;
+        }
+        .btn-icon:hover {
+            background: rgba(236, 72, 153, 0.2);
+            transform: scale(1.05);
+        }
+
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.85);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+            backdrop-filter: blur(8px);
+        }
+        .modal-overlay.active { display: flex; }
+
+        .modal {
+            background: rgba(10, 14, 26, 0.98);
+            border: 1px solid rgba(236, 72, 153, 0.2);
+            border-radius: 12px;
+            padding: 2rem;
+            max-width: 500px;
+            width: 90%;
+            max-height: 85vh;
+            overflow-y: auto;
+            color: #fff;
+            font-family: 'Open Sans', sans-serif;
+        }
+        .modal h2 {
+            font-size: 1.25rem;
+            margin-bottom: 1rem;
+            color: #ec4899;
+        }
+        .modal p {
+            margin-bottom: 1rem;
+            line-height: 1.6;
+            font-size: 0.875rem;
+            color: #ccc;
+        }
+
+        .modal-controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin: 1rem 0;
+        }
+        .modal-btn {
+            background: rgba(236, 72, 153, 0.1);
+            border: 1px solid rgba(236, 72, 153, 0.3);
+            color: #ec4899;
+            padding: 0.5rem 0.75rem;
+            font-size: 0.7rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border-radius: 4px;
+        }
+        .modal-btn:hover {
+            background: rgba(236, 72, 153, 0.2);
+        }
+        .modal-btn.active {
+            background: #ec4899;
+            color: #000;
+        }
+
+        .close-btn {
+            margin-top: 1.5rem;
+            padding: 0.625rem 1.5rem;
+            background: rgba(236, 72, 153, 0.1);
+            border: 1px solid rgba(236, 72, 153, 0.3);
+            color: #ec4899;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.875rem;
+            font-weight: 600;
+            transition: all 0.2s;
+            width: 100%;
+        }
+        .close-btn:hover {
+            background: rgba(236, 72, 153, 0.2);
+        }
+
+        #tooltip {
+            position: absolute;
+            background: rgba(10, 14, 26, 0.98);
+            border: 1px solid rgba(255,255,255,0.15);
+            padding: 14px 18px;
+            color: #fff;
+            font-size: 11px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s;
+            z-index: 20;
+            min-width: 220px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        #tooltip h3 { font-size: 14px; margin-bottom: 10px; color: #ec4899; }
+        #tooltip .stat { display: flex; justify-content: space-between; margin: 5px 0; color: #888; font-size: 10px; }
+    </style>
+</head>
+<body>
+    <div class="title">global trade: chord diagram</div>
+    <canvas id="canvas"></canvas>
+    <div id="tooltip"></div>
+    <div class="btn-icon" id="info-btn">?</div>
+
+    <div class="modal-overlay" id="modal-overlay">
+        <div class="modal">
+            <h2>Circular Chord Diagram</h2>
+            <p>Bilateral trade relationships with proper chord stacking. Arc lengths proportional to total trade, chords stacked within arcs by trade magnitude.</p>
+
+            <p style="font-size: 0.75rem; margin-top: 1.5rem; margin-bottom: 0.5rem; color: #ec4899; font-weight: 600;">View Controls</p>
+            <div class="modal-controls">
+                <button class="modal-btn" data-view="top30">Top 30</button>
+                <button class="modal-btn" data-view="top50">Top 50</button>
+                <button class="modal-btn active" data-view="top100">All Countries</button>
+            </div>
+
+            <p style="font-size: 0.75rem; margin-top: 1rem; margin-bottom: 0.5rem; color: #ec4899; font-weight: 600;">Flow Filter</p>
+            <div class="modal-controls">
+                <button class="modal-btn" data-flows="major">Major Flows</button>
+                <button class="modal-btn active" data-flows="all">All Flows</button>
+            </div>
+
+            <p style="font-size: 0.75rem; margin-top: 1.5rem; margin-bottom: 0.75rem; color: #ec4899; font-weight: 600;">How to Explore</p>
+            <div style="font-size: 0.875rem; line-height: 1.6;">
+                • <strong>Hover</strong> over arcs or chords for trade details<br>
+                • Arc size = total trade volume<br>
+                • Chord thickness = bilateral trade flow
+            </div>
+
+            <p style="font-size: 0.75rem; margin-top: 1.5rem; margin-bottom: 0.5rem; color: #888;">Data: CEPII Gravity V202211 (2020)<br>5,444 flows, $16.5T total volume</p>
+
+            <div style="border-top: 1px solid rgba(255,255,255,0.1); padding-top: 1rem; margin-top: 1.5rem;">
+                <div style="display: flex; gap: 1.5rem; flex-wrap: wrap; font-size: 0.875rem;">
+                    <a href="https://lukesteuber.com" target="_blank" rel="noopener"
+                       style="color: #ec4899; text-decoration: none; display: flex; align-items: center; gap: 0.5rem;">
+                        <span>Created by Luke Steuber</span>
+                        <span style="opacity: 0.7;">↗</span>
+                    </a>
+                    <a href="https://dr.eamer.dev/datavis" target="_blank" rel="noopener"
+                       style="color: #ec4899; text-decoration: none; display: flex; align-items: center; gap: 0.5rem;">
+                        <span>More visualizations</span>
+                        <span style="opacity: 0.7;">↗</span>
+                    </a>
+                </div>
+            </div>
+
+            <button class="close-btn" id="close-modal">Close</button>
+        </div>
+    </div>
+
+    <script src="trade-data-real.js"></script>
+    <script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const tooltip = document.getElementById('tooltip');
+
+let nodes = [];
+let chords = [];
+let hoveredNode = null;
+let hoveredChord = null;
+let currentView = 'all';
+let flowFilter = 'all';
+let centerX, centerY, radius;
+
+const regions = ['asia', 'europe', 'americas', 'africa', 'oceania', 'mideast'];
+const regionColors = {
+    'asia': '#ef4444',
+    'europe': '#22c55e',
+    'americas': '#3b82f6',
+    'africa': '#f59e0b',
+    'oceania': '#8b5cf6',
+    'mideast': '#ec4899'
+};
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    centerX = canvas.width / 2;
+    centerY = canvas.height / 2;
+    radius = Math.min(canvas.width, canvas.height) * 0.35;
+    initData();
+}
+
+function initData() {
+    // Calculate total trade for each country
+    const countryTrade = {};
+    COUNTRIES.forEach(c => {
+        countryTrade[c.id] = { 
+            country: c, 
+            exports: 0, 
+            imports: 0, 
+            total: 0 
+        };
+    });
+    
+    TRADE_FLOWS.forEach(flow => {
+        if (countryTrade[flow.from]) {
+            countryTrade[flow.from].exports += flow.value;
+            countryTrade[flow.from].total += flow.value;
+        }
+        if (countryTrade[flow.to]) {
+            countryTrade[flow.to].imports += flow.value;
+            countryTrade[flow.to].total += flow.value;
+        }
+    });
+    
+    // Sort and filter countries
+    let filteredCountries = Object.values(countryTrade)
+        .map(ct => ({ ...ct.country, totalTrade: ct.total, exports: ct.exports, imports: ct.imports }))
+        .sort((a, b) => b.totalTrade - a.totalTrade);
+    
+    if (currentView === 'top30') {
+        filteredCountries = filteredCountries.slice(0, 30);
+    } else if (currentView === 'top50') {
+        filteredCountries = filteredCountries.slice(0, 50);
+    } else if (currentView === 'top100') {
+        filteredCountries = filteredCountries.slice(0, 100);
+    }
+    // 'all' view uses all filtered countries (no slicing)
+    
+    // Sort by region for circular arrangement
+    filteredCountries.sort((a, b) => {
+        const regionA = regions.indexOf(a.region);
+        const regionB = regions.indexOf(b.region);
+        if (regionA !== regionB) return regionA - regionB;
+        return b.totalTrade - a.totalTrade;
+    });
+    
+    // Calculate arc angles proportional to total trade
+    const totalTradeSum = filteredCountries.reduce((sum, c) => sum + c.totalTrade, 0);
+    const minArcAngle = 0.01; // Minimum arc size
+    const gapAngle = 0.005; // Small gap between countries
+    
+    let currentAngle = -Math.PI / 2;
+    nodes = filteredCountries.map(country => {
+        // Arc angle proportional to trade volume
+        const arcAngle = Math.max(minArcAngle, (country.totalTrade / totalTradeSum) * Math.PI * 2 * 0.95);
+        
+        const startAngle = currentAngle;
+        const endAngle = currentAngle + arcAngle;
+        const midAngle = (startAngle + endAngle) / 2;
+        
+        currentAngle = endAngle + gapAngle;
+        
+        const node = {
+            ...country,
+            startAngle,
+            endAngle,
+            midAngle,
+            arcAngle,
+            x: centerX + Math.cos(midAngle) * radius,
+            y: centerY + Math.sin(midAngle) * radius,
+            color: regionColors[country.region] || '#888'
+        };
+        
+        return node;
+    });
+    
+    // Create chords and calculate stacking positions
+    const countryIds = new Set(filteredCountries.map(c => c.id));
+    const allChords = TRADE_FLOWS
+        .filter(f => countryIds.has(f.from) && countryIds.has(f.to))
+        .map(f => {
+            const source = nodes.find(n => n.id === f.from);
+            const target = nodes.find(n => n.id === f.to);
+            if (source && target) {
+                return {
+                    source,
+                    target,
+                    value: f.value,
+                    from: f.from,
+                    to: f.to
+                };
+            }
+            return null;
+        })
+        .filter(c => c !== null);
+    
+    // Filter chords
+    if (flowFilter === 'major') {
+        const maxValue = Math.max(...allChords.map(c => c.value));
+        chords = allChords.filter(c => c.value > maxValue * 0.05);
+    } else {
+        chords = allChords;
+    }
+    
+    // Calculate chord stacking positions
+    calculateChordPositions();
+}
+
+function calculateChordPositions() {
+    // Group chords by source and target
+    const sourceChords = {};
+    const targetChords = {};
+    
+    nodes.forEach(node => {
+        sourceChords[node.id] = [];
+        targetChords[node.id] = [];
+    });
+    
+    chords.forEach(chord => {
+        sourceChords[chord.source.id].push(chord);
+        targetChords[chord.target.id].push(chord);
+    });
+    
+    // Calculate stacking positions for each node
+    nodes.forEach(node => {
+        // Sort outgoing chords by value
+        const outgoing = sourceChords[node.id].sort((a, b) => b.value - a.value);
+        const incoming = targetChords[node.id].sort((a, b) => b.value - a.value);
+        
+        // Calculate total outgoing and incoming values
+        const totalOutgoing = outgoing.reduce((sum, c) => sum + c.value, 0);
+        const totalIncoming = incoming.reduce((sum, c) => sum + c.value, 0);
+        
+        // Stack outgoing chords
+        let currentSourceAngle = node.startAngle;
+        const sourceArcSpan = node.arcAngle * 0.5; // Use half the arc for outgoing
+        outgoing.forEach(chord => {
+            const chordArcSize = (chord.value / totalOutgoing) * sourceArcSpan;
+            chord.sourceStartAngle = currentSourceAngle;
+            chord.sourceEndAngle = currentSourceAngle + chordArcSize;
+            chord.sourceMidAngle = (chord.sourceStartAngle + chord.sourceEndAngle) / 2;
+            currentSourceAngle += chordArcSize;
+        });
+        
+        // Stack incoming chords
+        let currentTargetAngle = node.startAngle + sourceArcSpan;
+        const targetArcSpan = node.arcAngle * 0.5; // Use other half for incoming
+        incoming.forEach(chord => {
+            const chordArcSize = (chord.value / totalIncoming) * targetArcSpan;
+            chord.targetStartAngle = currentTargetAngle;
+            chord.targetEndAngle = currentTargetAngle + chordArcSize;
+            chord.targetMidAngle = (chord.targetStartAngle + chord.targetEndAngle) / 2;
+            currentTargetAngle += chordArcSize;
+        });
+    });
+}
+
+function drawChord(chord, highlight = false) {
+    if (!chord.sourceMidAngle || !chord.targetMidAngle) return;
+    
+    const { source, target, sourceMidAngle, targetMidAngle, value } = chord;
+    
+    // Calculate ribbon endpoints on the circle
+    const sx = centerX + Math.cos(sourceMidAngle) * radius;
+    const sy = centerY + Math.sin(sourceMidAngle) * radius;
+    const tx = centerX + Math.cos(targetMidAngle) * radius;
+    const ty = centerY + Math.sin(targetMidAngle) * radius;
+    
+    // Bezier control point at center
+    const cpX = centerX;
+    const cpY = centerY;
+    
+    // Calculate ribbon width based on value
+    const maxValue = Math.max(...chords.map(c => c.value));
+    const ribbonWidth = Math.max(1, (value / maxValue) * 20);
+    
+    // Use source country's color for the chord
+    const chordColor = source.color || '#888';
+    
+    ctx.globalAlpha = highlight ? 0.9 : 0.7;
+    ctx.strokeStyle = highlight ? '#ec4899' : chordColor;
+    ctx.lineWidth = highlight ? ribbonWidth * 1.5 : ribbonWidth;
+    
+    // Draw bezier curve
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo(cpX, cpY, tx, ty);
+    ctx.stroke();
+    
+    ctx.globalAlpha = 1;
+}
+
+function drawNode(node, highlight = false) {
+    const { startAngle, endAngle, midAngle, color, id, totalTrade } = node;
+    
+    // Draw arc on circle
+    ctx.globalAlpha = highlight ? 1 : 0.7;
+    ctx.strokeStyle = highlight ? '#fff' : color;
+    ctx.lineWidth = highlight ? 8 : 6;
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+    ctx.stroke();
+
+    // Draw label only for countries with sufficient arc space (or if highlighted)
+    const arcLength = endAngle - startAngle;
+    const minArcForLabel = 0.03; // Minimum arc angle to show label
+
+    if (arcLength > minArcForLabel || highlight) {
+        const labelRadius = radius + 20;
+        const lx = centerX + Math.cos(midAngle) * labelRadius;
+        const ly = centerY + Math.sin(midAngle) * labelRadius;
+
+        ctx.save();
+        ctx.translate(lx, ly);
+
+        // Rotate text to follow circle tangent (radial outward)
+        let textAngle = midAngle;
+        // Flip text on left side so it reads left-to-right
+        if (midAngle > Math.PI / 2 && midAngle < Math.PI * 1.5) {
+            textAngle += Math.PI;
+            ctx.textAlign = 'right';
+        } else {
+            ctx.textAlign = 'left';
+        }
+        ctx.rotate(textAngle);
+
+        ctx.fillStyle = highlight ? '#fff' : '#888';
+        ctx.font = `${highlight ? 'bold ' : ''}${highlight ? 10 : 8}px JetBrains Mono, monospace`;
+        ctx.textBaseline = 'middle';
+        ctx.fillText(id, 0, 0);
+
+        ctx.restore();
+    }
+    
+    ctx.globalAlpha = 1;
+}
+
+function pointInNode(px, py, node) {
+    const dx = px - centerX;
+    const dy = py - centerY;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    
+    if (Math.abs(dist - radius) > 15) return false;
+    
+    let angle = Math.atan2(dy, dx);
+    if (angle < 0) angle += Math.PI * 2;
+    
+    let startAngle = node.startAngle;
+    let endAngle = node.endAngle;
+    if (startAngle < 0) startAngle += Math.PI * 2;
+    if (endAngle < 0) endAngle += Math.PI * 2;
+    
+    return angle >= startAngle && angle <= endAngle;
+}
+
+function render() {
+    ctx.fillStyle = '#0a0e1a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // Draw center circle
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    ctx.stroke();
+    
+    // Draw chords
+    chords.forEach(chord => {
+        const isConnected = hoveredNode && 
+            (chord.source.id === hoveredNode.id || chord.target.id === hoveredNode.id);
+        drawChord(chord, isConnected || chord === hoveredChord);
+    });
+    
+    // Draw nodes
+    nodes.forEach(node => {
+        drawNode(node, node === hoveredNode);
+    });
+    
+    requestAnimationFrame(render);
+}
+
+// Mouse events
+canvas.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    
+    hoveredNode = null;
+    for (const node of nodes) {
+        if (pointInNode(mx, my, node)) {
+            hoveredNode = node;
+            break;
+        }
+    }
+    
+    if (hoveredNode) {
+        const connectedChords = chords.filter(c => 
+            c.source.id === hoveredNode.id || c.target.id === hoveredNode.id
+        );
+        
+        const partners = connectedChords
+            .map(c => ({
+                name: c.source.id === hoveredNode.id ? c.target.name : c.source.name,
+                value: c.value
+            }))
+            .sort((a, b) => b.value - a.value)
+            .slice(0, 10);
+        
+        tooltip.style.opacity = '1';
+        tooltip.style.left = Math.min(e.clientX + 15, window.innerWidth - 280) + 'px';
+        tooltip.style.top = Math.min(e.clientY + 15, window.innerHeight - 400) + 'px';
+        tooltip.innerHTML = `
+            <h3>${hoveredNode.name}</h3>
+            <div class="stat"><span>Region</span><span>${hoveredNode.region}</span></div>
+            <div class="stat"><span>Trade Partners</span><span>${connectedChords.length}</span></div>
+            <div class="stat"><span>Total Trade</span><span>$${hoveredNode.totalTrade.toFixed(1)}B</span></div>
+            <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.1);">
+                <div style="font-size: 10px; color: #ec4899; margin-bottom: 5px;">Top Partners:</div>
+                ${partners.map(p => `<div class="stat"><span>${p.name}</span><span>$${p.value.toFixed(1)}B</span></div>`).join('')}
+            </div>
+        `;
+    } else {
+        tooltip.style.opacity = '0';
+    }
+});
+
+// Controls (now in modal)
+document.querySelectorAll('.modal-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        if (this.dataset.view) {
+            document.querySelectorAll('[data-view]').forEach(b => b.classList.remove('active'));
+            this.classList.add('active');
+            currentView = this.dataset.view;
+            initData();
+        } else if (this.dataset.flows) {
+            document.querySelectorAll('[data-flows]').forEach(b => b.classList.remove('active'));
+            this.classList.add('active');
+            flowFilter = this.dataset.flows;
+            initData();
+        }
+    });
+});
+
+// Modal controls
+const infoBtn = document.getElementById('info-btn');
+const modalOverlay = document.getElementById('modal-overlay');
+const closeModal = document.getElementById('close-modal');
+
+infoBtn.addEventListener('click', () => {
+    modalOverlay.classList.add('active');
+});
+
+closeModal.addEventListener('click', () => {
+    modalOverlay.classList.remove('active');
+});
+
+modalOverlay.addEventListener('click', (e) => {
+    if (e.target === modalOverlay) {
+        modalOverlay.classList.remove('active');
+    }
+});
+
+resize();
+window.addEventListener('resize', resize);
+render();
+    </script>
+</body>
+</html>
