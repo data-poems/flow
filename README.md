@@ -3,7 +3,7 @@
 [![Live Site](https://img.shields.io/badge/live-dr.eamer.dev-blue)](https://dr.eamer.dev/datavis/poems/flow/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-Six views of the same dataset — 5,444 bilateral trade flows between 198 countries, from the CEPII Gravity dataset (2020). Each rendering treats the $16.5 trillion in global trade volume as a different kind of physical phenomenon: particle streams, bundled arcs, vortex hubs, chord relationships.
+Six views of the same dataset: 5,444 bilateral trade flows between 198 countries, from the CEPII Gravity dataset (2020). Each rendering treats the $16.5 trillion in global trade volume as a different kind of physical phenomenon: particle streams, bundled arcs, vortex hubs, chord relationships.
 
 ## Visualizations
 
@@ -35,7 +35,7 @@ Country nodes are colored by continent: Europe red, Asia amber, Africa green, Am
 
 ## Technical Notes
 
-All six files are pure Canvas 2D — no external visualization library. Particle systems use a semi-transparent rect overlay for trail effects rather than a full canvas clear each frame:
+All six files are pure Canvas 2D, no external visualization library. Particle systems use a semi-transparent rect overlay for trail effects rather than a full canvas clear each frame:
 
 ```javascript
 ctx.fillStyle = 'rgba(10, 14, 26, 0.05)';
