@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global Trade Chord Diagram — Print</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Open+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #0a0e1a;
+        }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    <script src="trade-data-real.js"></script>
+    <script>
+// ── Configuration from URL params ──────────────────────────────
+const params = new URLSearchParams(window.location.search);
+const S = parseInt(params.get('size') || '8000');
+const SHOW_LEGEND = params.get('legend') !== 'false';
+const VIEW = params.get('view') || 'all';
+const FLOW_FILTER = params.get('flows') || 'all';
+
+// ── Proportional scale factors ─────────────────────────────────
+const RADIUS = S * 0.31;
+const CENTER = S / 2;
+const ARC_WIDTH = Math.max(2, S * 0.004);
+const LABEL_OFFSET = S * 0.02;
+const MIN_CHORD_W = Math.max(0.5, S * 0.0002);
+const MAX_CHORD_W = S * 0.004;
+const GAP_ANGLE = 0.005;
+const MIN_ARC_ANGLE = 0.01;
+
+// Font sizes — generous for print
+const FONT_LABEL_SM = Math.round(S * 11 / 1920);
+const FONT_LABEL_MD = Math.round(S * 14 / 1920);
+const FONT_LABEL_LG = Math.round(S * 18 / 1920);
+const FONT_TITLE = Math.round(S * 18 / 1920);
+const FONT_LEGEND = Math.round(S * 11 / 1920);
+const FONT_LEGEND_TITLE = Math.round(S * 14 / 1920);
+const FONT_ATTRIBUTION = Math.round(S * 9 / 1920);
+
+// ── Canvas setup ───────────────────────────────────────────────
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = S;
+canvas.height = S;
+
+// ── Region colors ──────────────────────────────────────────────
+const regions = ['asia', 'europe', 'americas', 'africa', 'oceania', 'mideast'];
+const regionColors = {
+    asia: '#ef4444', europe: '#22c55e', americas: '#3b82f6',
+    africa: '#f59e0b', oceania: '#8b5cf6', mideast: '#ec4899'
+};
+const regionNames = {
+    asia: 'Asia', europe: 'Europe', americas: 'Americas',
+    africa: 'Africa', oceania: 'Oceania', mideast: 'Middle East'
+};
+
+// ── Data processing ────────────────────────────────────────────
+function buildData() {
+    const countryTrade = {};
+    COUNTRIES.forEach(c => {
+        countryTrade[c.id] = { country: c, exports: 0, imports: 0, total: 0 };
+    });
+    TRADE_FLOWS.forEach(flow => {
+        if (countryTrade[flow.from]) {
+            countryTrade[flow.from].exports += flow.value;
+            countryTrade[flow.from].total += flow.value;
+        }
+        if (countryTrade[flow.to]) {
+            countryTrade[flow.to].imports += flow.value;
+            countryTrade[flow.to].total += flow.value;
+        }
+    });
+
+    let ranked = Object.values(countryTrade)
+        .map(ct => ({ ...ct.country, totalTrade: ct.total, exports: ct.exports, imports: ct.imports }))
+        .sort((a, b) => b.totalTrade - a.totalTrade);
+
+    const rankMap = {};
+    ranked.forEach((c, i) => { rankMap[c.id] = i + 1; });
+
+    if (VIEW === 'top30') ranked = ranked.slice(0, 30);
+    else if (VIEW === 'top50') ranked = ranked.slice(0, 50);
+    else if (VIEW === 'top100') ranked = ranked.slice(0, 100);
+
+    ranked.sort((a, b) => {
+        const ra = regions.indexOf(a.region);
+        const rb = regions.indexOf(b.region);
+        if (ra !== rb) return ra - rb;
+        return b.totalTrade - a.totalTrade;
+    });
+
+    const totalTradeSum = ranked.reduce((sum, c) => sum + c.totalTrade, 0);
+    let currentAngle = -Math.PI / 2;
+    const nodes = ranked.map(country => {
+        const arcAngle = Math.max(MIN_ARC_ANGLE, (country.totalTrade / totalTradeSum) * Math.PI * 2 * 0.95);
+        const startAngle = currentAngle;
+        const endAngle = currentAngle + arcAngle;
+        const midAngle = (startAngle + endAngle) / 2;
+        currentAngle = endAngle + GAP_ANGLE;
+        return {
+            ...country, rank: rankMap[country.id],
+            startAngle, endAngle, midAngle, arcAngle,
+            x: CENTER + Math.cos(midAngle) * RADIUS,
+            y: CENTER + Math.sin(midAngle) * RADIUS,
+            color: regionColors[country.region] || '#888'
+        };
+    });
+
+    const countryIds = new Set(ranked.map(c => c.id));
+    let allChords = TRADE_FLOWS
+        .filter(f => countryIds.has(f.from) && countryIds.has(f.to))
+        .map(f => {
+            const source = nodes.find(n => n.id === f.from);
+            const target = nodes.find(n => n.id === f.to);
+            return source && target ? { source, target, value: f.value, from: f.from, to: f.to } : null;
+        }).filter(Boolean);
+
+    if (FLOW_FILTER === 'major') {
+        const maxVal = Math.max(...allChords.map(c => c.value));
+        allChords = allChords.filter(c => c.value > maxVal * 0.05);
+    }
+
+    // Chord stacking
+    const sourceChords = {}, targetChords = {};
+    nodes.forEach(n => { sourceChords[n.id] = []; targetChords[n.id] = []; });
+    allChords.forEach(chord => {
+        sourceChords[chord.source.id].push(chord);
+        targetChords[chord.target.id].push(chord);
+    });
+    nodes.forEach(node => {
+        const outgoing = sourceChords[node.id].sort((a, b) => b.value - a.value);
+        const incoming = targetChords[node.id].sort((a, b) => b.value - a.value);
+        const totalOut = outgoing.reduce((s, c) => s + c.value, 0);
+        const totalIn = incoming.reduce((s, c) => s + c.value, 0);
+        const halfArc = node.arcAngle * 0.5;
+        let angle = node.startAngle;
+        outgoing.forEach(chord => {
+            const span = totalOut > 0 ? (chord.value / totalOut) * halfArc : 0;
+            chord.sourceStartAngle = angle;
+            chord.sourceEndAngle = angle + span;
+            chord.sourceMidAngle = angle + span / 2;
+            angle += span;
+        });
+        angle = node.startAngle + halfArc;
+        incoming.forEach(chord => {
+            const span = totalIn > 0 ? (chord.value / totalIn) * halfArc : 0;
+            chord.targetStartAngle = angle;
+            chord.targetEndAngle = angle + span;
+            chord.targetMidAngle = angle + span / 2;
+            angle += span;
+        });
+    });
+    return { nodes, chords: allChords };
+}
+
+// ── Drawing ────────────────────────────────────────────────────
+function drawChord(chord, maxVal) {
+    if (!chord.sourceMidAngle || !chord.targetMidAngle) return;
+    const sx = CENTER + Math.cos(chord.sourceMidAngle) * RADIUS;
+    const sy = CENTER + Math.sin(chord.sourceMidAngle) * RADIUS;
+    const tx = CENTER + Math.cos(chord.targetMidAngle) * RADIUS;
+    const ty = CENTER + Math.sin(chord.targetMidAngle) * RADIUS;
+    const ribbonW = Math.max(MIN_CHORD_W, (chord.value / maxVal) * MAX_CHORD_W);
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = chord.source.color || '#888';
+    ctx.lineWidth = ribbonW;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo(CENTER, CENTER, tx, ty);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+}
+
+function drawArc(node) {
+    ctx.globalAlpha = 0.8;
+    ctx.strokeStyle = node.color;
+    ctx.lineWidth = ARC_WIDTH;
+    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    ctx.arc(CENTER, CENTER, RADIUS, node.startAngle, node.endAngle);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+}
+
+function drawLabel(node) {
+    // Every country gets at least its ISO code
+    let text, font, color;
+    if (node.rank <= 10) {
+        text = node.name;
+        font = `700 ${FONT_LABEL_LG}px 'Open Sans', sans-serif`;
+        color = '#d0d0d0';
+    } else if (node.rank <= 30) {
+        text = node.name;
+        font = `600 ${FONT_LABEL_MD}px 'Open Sans', sans-serif`;
+        color = '#aaa';
+    } else {
+        text = node.id;  // ISO code for everyone else
+        font = `400 ${FONT_LABEL_SM}px 'JetBrains Mono', monospace`;
+        color = '#777';
+    }
+
+    const labelRadius = RADIUS + LABEL_OFFSET;
+    const lx = CENTER + Math.cos(node.midAngle) * labelRadius;
+    const ly = CENTER + Math.sin(node.midAngle) * labelRadius;
+
+    ctx.save();
+    ctx.translate(lx, ly);
+    let textAngle = node.midAngle;
+    if (node.midAngle > Math.PI / 2 && node.midAngle < Math.PI * 1.5) {
+        textAngle += Math.PI;
+        ctx.textAlign = 'right';
+    } else {
+        ctx.textAlign = 'left';
+    }
+    ctx.rotate(textAngle);
+    ctx.fillStyle = color;
+    ctx.font = font;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+}
+
+function drawTitle() {
+    ctx.fillStyle = '#4a5568';
+    ctx.font = `600 ${FONT_TITLE}px 'Open Sans', sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText('GLOBAL TRADE: CHORD DIAGRAM', CENTER, S * 0.018);
+}
+
+function drawLegend() {
+    const pad = S * 0.012;
+    const swatchSize = S * 0.008;
+    const lineH = S * 0.015;
+    const legendW = S * 0.19;
+    const legendH = lineH * 9.5 + pad * 2;
+    const legendX = S * 0.79;
+    const legendY = S * 0.82;
+
+    ctx.fillStyle = 'rgba(10, 14, 26, 0.88)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = Math.max(1, S * 0.0003);
+    roundRect(legendX, legendY, legendW, legendH, S * 0.004);
+
+    ctx.fillStyle = '#ec4899';
+    ctx.font = `600 ${FONT_LEGEND_TITLE}px 'Open Sans', sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    let y = legendY + pad;
+    ctx.fillText('Regions', legendX + pad, y);
+    y += lineH * 1.4;
+
+    regions.forEach(region => {
+        ctx.fillStyle = regionColors[region];
+        ctx.fillRect(legendX + pad, y + 1, swatchSize, swatchSize);
+        ctx.fillStyle = '#aaa';
+        ctx.font = `400 ${FONT_LEGEND}px 'Open Sans', sans-serif`;
+        ctx.fillText(regionNames[region], legendX + pad + swatchSize + pad * 0.6, y);
+        y += lineH;
+    });
+
+    y += lineH * 0.4;
+    ctx.fillStyle = '#555';
+    ctx.font = `300 ${FONT_ATTRIBUTION}px 'Open Sans', sans-serif`;
+    ctx.fillText('CEPII Gravity V202211 (2020)', legendX + pad, y);
+    y += lineH * 0.8;
+    ctx.fillText('5,444 flows \u00b7 $16.5T total', legendX + pad, y);
+}
+
+function drawAttribution() {
+    ctx.fillStyle = '#333';
+    ctx.font = `400 ${FONT_ATTRIBUTION}px 'Open Sans', sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText('Luke Steuber \u00b7 dr.eamer.dev/datavis', CENTER, S * 0.985);
+}
+
+function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.arcTo(x + w, y, x + w, y + r, r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+    ctx.lineTo(x + r, y + h);
+    ctx.arcTo(x, y + h, x, y + h - r, r);
+    ctx.lineTo(x, y + r);
+    ctx.arcTo(x, y, x + r, y, r);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+}
+
+// ── Main render ────────────────────────────────────────────────
+function renderStatic() {
+    const { nodes, chords } = buildData();
+
+    ctx.fillStyle = '#0a0e1a';
+    ctx.fillRect(0, 0, S, S);
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+    ctx.lineWidth = Math.max(1, S * 0.0003);
+    ctx.beginPath();
+    ctx.arc(CENTER, CENTER, RADIUS, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const maxVal = Math.max(...chords.map(c => c.value));
+    chords.sort((a, b) => a.value - b.value);
+    chords.forEach(c => drawChord(c, maxVal));
+
+    nodes.forEach(drawArc);
+    nodes.forEach(drawLabel);
+
+    drawTitle();
+    if (SHOW_LEGEND) drawLegend();
+    drawAttribution();
+
+    window.__RENDER_COMPLETE = true;
+}
+
+document.fonts.ready.then(renderStatic);
+    </script>
+</body>
+</html>
