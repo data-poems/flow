@@ -45,8 +45,13 @@
             font-weight: 600;
         }
 
-        #canvas { display: block; }
-        
+        #canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
         .btn-icon {
             position: absolute;
             top: 20px;
@@ -233,7 +238,7 @@ let hoveredNode = null;
 let hoveredChord = null;
 let currentView = 'all';
 let flowFilter = 'all';
-let centerX, centerY, radius;
+let width, height, centerX, centerY, radius;
 
 const regions = ['asia', 'europe', 'americas', 'africa', 'oceania', 'mideast'];
 const regionColors = {
@@ -246,11 +251,17 @@ const regionColors = {
 };
 
 function resize() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-    centerX = canvas.width / 2;
-    centerY = canvas.height / 2;
-    radius = Math.min(canvas.width, canvas.height) * 0.35;
+    const dpr = window.devicePixelRatio || 1;
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    centerX = width / 2;
+    centerY = height / 2;
+    radius = Math.min(width, height) * 0.35;
     initData();
 }
 
@@ -510,7 +521,7 @@ function pointInNode(px, py, node) {
 
 function render() {
     ctx.fillStyle = '#0a0e1a';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, width, height);
     
     // Draw center circle
     ctx.strokeStyle = 'rgba(255,255,255,0.05)';
@@ -534,12 +545,33 @@ function render() {
     requestAnimationFrame(render);
 }
 
-// Mouse events
-canvas.addEventListener('mousemove', (e) => {
+function positionTooltip(clientX, clientY, isTouch) {
+    if (isTouch) {
+        tooltip.style.position = 'fixed';
+        tooltip.style.left = '50%';
+        tooltip.style.right = 'auto';
+        tooltip.style.top = 'auto';
+        tooltip.style.bottom = '20px';
+        tooltip.style.transform = 'translateX(-50%)';
+        tooltip.style.maxWidth = 'calc(100vw - 40px)';
+        tooltip.style.maxHeight = '45vh';
+    } else {
+        tooltip.style.position = 'absolute';
+        tooltip.style.left = Math.min(clientX + 15, window.innerWidth - 280) + 'px';
+        tooltip.style.top = Math.min(clientY + 15, window.innerHeight - 400) + 'px';
+        tooltip.style.right = 'auto';
+        tooltip.style.bottom = 'auto';
+        tooltip.style.transform = 'none';
+        tooltip.style.maxWidth = '';
+        tooltip.style.maxHeight = '400px';
+    }
+}
+
+function handlePointer(clientX, clientY, isTouch) {
     const rect = canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
-    
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
+
     hoveredNode = null;
     for (const node of nodes) {
         if (pointInNode(mx, my, node)) {
@@ -547,23 +579,22 @@ canvas.addEventListener('mousemove', (e) => {
             break;
         }
     }
-    
+
     if (hoveredNode) {
-        const connectedChords = chords.filter(c => 
+        const connectedChords = chords.filter(c =>
             c.source.id === hoveredNode.id || c.target.id === hoveredNode.id
         );
-        
+
         const partners = connectedChords
             .map(c => ({
                 name: c.source.id === hoveredNode.id ? c.target.name : c.source.name,
                 value: c.value
             }))
             .sort((a, b) => b.value - a.value)
-            .slice(0, 10);
-        
+            .slice(0, isTouch ? 5 : 10);
+
         tooltip.style.opacity = '1';
-        tooltip.style.left = Math.min(e.clientX + 15, window.innerWidth - 280) + 'px';
-        tooltip.style.top = Math.min(e.clientY + 15, window.innerHeight - 400) + 'px';
+        positionTooltip(clientX, clientY, isTouch);
         tooltip.innerHTML = `
             <h3>${hoveredNode.name}</h3>
             <div class="stat"><span>Region</span><span>${hoveredNode.region}</span></div>
@@ -577,7 +608,23 @@ canvas.addEventListener('mousemove', (e) => {
     } else {
         tooltip.style.opacity = '0';
     }
-});
+}
+
+canvas.addEventListener('mousemove', (e) => handlePointer(e.clientX, e.clientY, false));
+
+canvas.addEventListener('touchstart', (e) => {
+    if (!e.touches.length) return;
+    e.preventDefault();
+    const t = e.touches[0];
+    handlePointer(t.clientX, t.clientY, true);
+}, { passive: false });
+
+canvas.addEventListener('touchmove', (e) => {
+    if (!e.touches.length) return;
+    e.preventDefault();
+    const t = e.touches[0];
+    handlePointer(t.clientX, t.clientY, true);
+}, { passive: false });
 
 // Controls (now in modal)
 document.querySelectorAll('.modal-btn').forEach(btn => {
