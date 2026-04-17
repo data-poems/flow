@@ -28,6 +28,8 @@ const S = parseInt(params.get('size') || '6000');
 const SHOW_LEGEND = params.get('legend') !== 'false';
 const VIEW = params.get('view') || 'all';
 const FLOW_FILTER = params.get('flows') || 'all';
+const SHIFT = parseFloat(params.get('shift') || '0');
+const RORDER = parseInt(params.get('rorder') || '0');
 
 // ── Proportional scale ─────────────────────────────────────────
 // Fill the frame: circle at 0.38 leaves room for labels to ~0.48
