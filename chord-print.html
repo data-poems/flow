@@ -62,7 +62,15 @@ canvas.width = S;
 canvas.height = S;
 
 // ── Colors ─────────────────────────────────────────────────────
-const regions = ['asia', 'europe', 'americas', 'africa', 'oceania', 'mideast'];
+const REGION_ORDERS = [
+    ['asia', 'europe', 'americas', 'africa', 'oceania', 'mideast'],
+    ['europe', 'americas', 'asia', 'mideast', 'africa', 'oceania'],
+    ['americas', 'asia', 'europe', 'oceania', 'mideast', 'africa'],
+    ['asia', 'mideast', 'africa', 'europe', 'americas', 'oceania'],
+    ['europe', 'asia', 'americas', 'oceania', 'africa', 'mideast'],
+    ['africa', 'mideast', 'asia', 'oceania', 'americas', 'europe'],
+];
+const regions = REGION_ORDERS[RORDER % REGION_ORDERS.length];
 const regionColors = {
     asia: '#ef4444', europe: '#22c55e', americas: '#3b82f6',
     africa: '#f59e0b', oceania: '#8b5cf6', mideast: '#ec4899'
