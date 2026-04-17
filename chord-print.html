@@ -116,7 +116,7 @@ function buildData() {
     });
 
     const totalTradeSum = ranked.reduce((sum, c) => sum + c.totalTrade, 0);
-    let currentAngle = -Math.PI / 2;
+    let currentAngle = -Math.PI / 2 + (SHIFT * Math.PI * 2 / 10);
     const nodes = ranked.map(country => {
         const arcAngle = Math.max(MIN_ARC_ANGLE, (country.totalTrade / totalTradeSum) * Math.PI * 2 * 0.95);
         const startAngle = currentAngle;
