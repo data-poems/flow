@@ -22,44 +22,39 @@
     <canvas id="canvas"></canvas>
     <script src="trade-data-real.js"></script>
     <script>
-// ── Configuration ──────────────────────────────────────────────
+// ── Configuration from URL params ──────────────────────────────
 const params = new URLSearchParams(window.location.search);
-const S = parseInt(params.get('size') || '6000');
+const S = parseInt(params.get('size') || '8000');
 const SHOW_LEGEND = params.get('legend') !== 'false';
 const VIEW = params.get('view') || 'all';
 const FLOW_FILTER = params.get('flows') || 'all';
 
-// ── Proportional scale ─────────────────────────────────────────
-// Fill the frame: circle at 0.38 leaves room for labels to ~0.48
-const RADIUS = S * 0.38;
+// ── Proportional scale factors ─────────────────────────────────
+const RADIUS = S * 0.31;
 const CENTER = S / 2;
-const ARC_WIDTH = Math.max(2, S * 0.0035);
-const MIN_CHORD_W = Math.max(0.5, S * 0.00015);
-const MAX_CHORD_W = S * 0.0035;
-const GAP_ANGLE = 0.004;
-const MIN_ARC_ANGLE = 0.008;
+const ARC_WIDTH = Math.max(2, S * 0.004);
+const LABEL_OFFSET = S * 0.02;
+const MIN_CHORD_W = Math.max(0.5, S * 0.0002);
+const MAX_CHORD_W = S * 0.004;
+const GAP_ANGLE = 0.005;
+const MIN_ARC_ANGLE = 0.01;
 
-// Font sizes — tuned for density: readable but compact
-const FONT_TOP10 = Math.round(S * 13 / 1920);
-const FONT_TOP30 = Math.round(S * 10 / 1920);
-const FONT_ISO = Math.round(S * 7 / 1920);
-const FONT_TITLE = Math.round(S * 15 / 1920);
-const FONT_LEGEND = Math.round(S * 9 / 1920);
-const FONT_LEGEND_TITLE = Math.round(S * 12 / 1920);
-const FONT_ATTR = Math.round(S * 7 / 1920);
+// Font sizes — generous for print
+const FONT_LABEL_SM = Math.round(S * 11 / 1920);
+const FONT_LABEL_MD = Math.round(S * 14 / 1920);
+const FONT_LABEL_LG = Math.round(S * 18 / 1920);
+const FONT_TITLE = Math.round(S * 18 / 1920);
+const FONT_LEGEND = Math.round(S * 11 / 1920);
+const FONT_LEGEND_TITLE = Math.round(S * 14 / 1920);
+const FONT_ATTRIBUTION = Math.round(S * 9 / 1920);
 
-// Label layout
-const LABEL_GAP = S * 0.008;          // base offset from arc
-const LABEL_TIER_STEP = S * 0.016;    // radial step between tiers
-const MAX_TIERS = 3;
-
-// ── Canvas ─────────────────────────────────────────────────────
+// ── Canvas setup ───────────────────────────────────────────────
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 canvas.width = S;
 canvas.height = S;
 
-// ── Colors ─────────────────────────────────────────────────────
+// ── Region colors ──────────────────────────────────────────────
 const regions = ['asia', 'europe', 'americas', 'africa', 'oceania', 'mideast'];
 const regionColors = {
     asia: '#ef4444', europe: '#22c55e', americas: '#3b82f6',
@@ -70,7 +65,7 @@ const regionNames = {
     africa: 'Africa', oceania: 'Oceania', mideast: 'Middle East'
 };
 
-// ── Data ───────────────────────────────────────────────────────
+// ── Data processing ────────────────────────────────────────────
 function buildData() {
     const countryTrade = {};
     COUNTRIES.forEach(c => {
@@ -116,6 +111,8 @@ function buildData() {
         return {
             ...country, rank: rankMap[country.id],
             startAngle, endAngle, midAngle, arcAngle,
+            x: CENTER + Math.cos(midAngle) * RADIUS,
+            y: CENTER + Math.sin(midAngle) * RADIUS,
             color: regionColors[country.region] || '#888'
         };
     });
@@ -167,94 +164,6 @@ function buildData() {
     return { nodes, chords: allChords };
 }
 
-// ── Label collision system ─────────────────────────────────────
-function computeLabelLayout(nodes) {
-    // Build label metadata for each node
-    const labels = nodes.map(node => {
-        let text, fontSize, fontWeight, fontFamily, color;
-        if (node.rank <= 10) {
-            text = node.name;
-            fontSize = FONT_TOP10;
-            fontWeight = '700';
-            fontFamily = "'Open Sans', sans-serif";
-            color = '#d0d0d0';
-        } else if (node.rank <= 30) {
-            text = node.name;
-            fontSize = FONT_TOP30;
-            fontWeight = '600';
-            fontFamily = "'Open Sans', sans-serif";
-            color = '#aaa';
-        } else {
-            text = node.id;
-            fontSize = FONT_ISO;
-            fontWeight = '400';
-            fontFamily = "'JetBrains Mono', monospace";
-            color = '#666';
-        }
-
-        // Measure text width
-        ctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
-        const textWidth = ctx.measureText(text).width;
-        const textHeight = fontSize * 1.15;
-
-        return {
-            node, text, fontSize, fontWeight, fontFamily, color,
-            angle: node.midAngle,
-            textWidth, textHeight,
-            tier: 0,  // will be assigned by collision resolver
-        };
-    });
-
-    // Sort labels by angle for collision detection
-    const sorted = [...labels].sort((a, b) => a.angle - b.angle);
-
-    // Collision resolution: walk through labels in angular order.
-    // For each label, compute its angular footprint at its radius tier.
-    // If it overlaps the previous placed label at the same tier, bump to next tier.
-    const placed = [];  // { angle, tierRadius, angularHalfSpan }
-
-    for (const label of sorted) {
-        const baseR = RADIUS + LABEL_GAP;
-        let tier = 0;
-        let fits = false;
-
-        while (tier < MAX_TIERS && !fits) {
-            const r = baseR + tier * LABEL_TIER_STEP;
-            const angularSpan = label.textHeight / r;  // radians this label occupies
-
-            // Check against all previously placed labels at this tier
-            fits = true;
-            for (const p of placed) {
-                if (p.tier !== tier) continue;
-                const gap = Math.abs(angleDiff(label.angle, p.angle));
-                const minGap = (angularSpan + p.angularHalfSpan * 2) * 0.55;
-                if (gap < minGap) {
-                    fits = false;
-                    break;
-                }
-            }
-            if (!fits) tier++;
-        }
-
-        // If nothing fits in 3 tiers, force into the last tier
-        if (!fits) tier = MAX_TIERS - 1;
-
-        label.tier = tier;
-        const r = baseR + tier * LABEL_TIER_STEP;
-        const angularSpan = label.textHeight / r;
-        placed.push({ angle: label.angle, tier, angularHalfSpan: angularSpan / 2 });
-    }
-
-    return labels;
-}
-
-function angleDiff(a, b) {
-    let d = a - b;
-    while (d > Math.PI) d -= Math.PI * 2;
-    while (d < -Math.PI) d += Math.PI * 2;
-    return d;
-}
-
 // ── Drawing ────────────────────────────────────────────────────
 function drawChord(chord, maxVal) {
     if (!chord.sourceMidAngle || !chord.targetMidAngle) return;
@@ -263,7 +172,7 @@ function drawChord(chord, maxVal) {
     const tx = CENTER + Math.cos(chord.targetMidAngle) * RADIUS;
     const ty = CENTER + Math.sin(chord.targetMidAngle) * RADIUS;
     const ribbonW = Math.max(MIN_CHORD_W, (chord.value / maxVal) * MAX_CHORD_W);
-    ctx.globalAlpha = 0.45;
+    ctx.globalAlpha = 0.5;
     ctx.strokeStyle = chord.source.color || '#888';
     ctx.lineWidth = ribbonW;
     ctx.beginPath();
@@ -274,7 +183,7 @@ function drawChord(chord, maxVal) {
 }
 
 function drawArc(node) {
-    ctx.globalAlpha = 0.85;
+    ctx.globalAlpha = 0.8;
     ctx.strokeStyle = node.color;
     ctx.lineWidth = ARC_WIDTH;
     ctx.lineCap = 'butt';
@@ -284,44 +193,42 @@ function drawArc(node) {
     ctx.globalAlpha = 1;
 }
 
-function drawLabels(labels) {
-    const baseR = RADIUS + LABEL_GAP;
-
-    for (const label of labels) {
-        const r = baseR + label.tier * LABEL_TIER_STEP;
-        const lx = CENTER + Math.cos(label.angle) * r;
-        const ly = CENTER + Math.sin(label.angle) * r;
-
-        // Draw leader line for bumped labels
-        if (label.tier > 0) {
-            const arcX = CENTER + Math.cos(label.angle) * (RADIUS + S * 0.003);
-            const arcY = CENTER + Math.sin(label.angle) * (RADIUS + S * 0.003);
-            ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-            ctx.lineWidth = Math.max(0.5, S * 0.0002);
-            ctx.beginPath();
-            ctx.moveTo(arcX, arcY);
-            ctx.lineTo(lx, ly);
-            ctx.stroke();
-        }
-
-        ctx.save();
-        ctx.translate(lx, ly);
-
-        let textAngle = label.angle;
-        if (label.angle > Math.PI / 2 && label.angle < Math.PI * 1.5) {
-            textAngle += Math.PI;
-            ctx.textAlign = 'right';
-        } else {
-            ctx.textAlign = 'left';
-        }
-        ctx.rotate(textAngle);
-
-        ctx.fillStyle = label.color;
-        ctx.font = `${label.fontWeight} ${label.fontSize}px ${label.fontFamily}`;
-        ctx.textBaseline = 'middle';
-        ctx.fillText(label.text, 0, 0);
-        ctx.restore();
+function drawLabel(node) {
+    // Every country gets at least its ISO code
+    let text, font, color;
+    if (node.rank <= 10) {
+        text = node.name;
+        font = `700 ${FONT_LABEL_LG}px 'Open Sans', sans-serif`;
+        color = '#d0d0d0';
+    } else if (node.rank <= 30) {
+        text = node.name;
+        font = `600 ${FONT_LABEL_MD}px 'Open Sans', sans-serif`;
+        color = '#aaa';
+    } else {
+        text = node.id;  // ISO code for everyone else
+        font = `400 ${FONT_LABEL_SM}px 'JetBrains Mono', monospace`;
+        color = '#777';
     }
+
+    const labelRadius = RADIUS + LABEL_OFFSET;
+    const lx = CENTER + Math.cos(node.midAngle) * labelRadius;
+    const ly = CENTER + Math.sin(node.midAngle) * labelRadius;
+
+    ctx.save();
+    ctx.translate(lx, ly);
+    let textAngle = node.midAngle;
+    if (node.midAngle > Math.PI / 2 && node.midAngle < Math.PI * 1.5) {
+        textAngle += Math.PI;
+        ctx.textAlign = 'right';
+    } else {
+        ctx.textAlign = 'left';
+    }
+    ctx.rotate(textAngle);
+    ctx.fillStyle = color;
+    ctx.font = font;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
 }
 
 function drawTitle() {
@@ -329,22 +236,22 @@ function drawTitle() {
     ctx.font = `600 ${FONT_TITLE}px 'Open Sans', sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText('GLOBAL TRADE: CHORD DIAGRAM', CENTER, S * 0.012);
+    ctx.fillText('GLOBAL TRADE: CHORD DIAGRAM', CENTER, S * 0.018);
 }
 
 function drawLegend() {
-    const pad = S * 0.008;
-    const swatchSize = S * 0.006;
-    const lineH = S * 0.012;
-    const legendW = S * 0.14;
+    const pad = S * 0.012;
+    const swatchSize = S * 0.008;
+    const lineH = S * 0.015;
+    const legendW = S * 0.19;
     const legendH = lineH * 9.5 + pad * 2;
-    const legendX = S - legendW - S * 0.012;
-    const legendY = S - legendH - S * 0.012;
+    const legendX = S * 0.79;
+    const legendY = S * 0.82;
 
-    ctx.fillStyle = 'rgba(10, 14, 26, 0.9)';
-    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillStyle = 'rgba(10, 14, 26, 0.88)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
     ctx.lineWidth = Math.max(1, S * 0.0003);
-    roundRect(legendX, legendY, legendW, legendH, S * 0.003);
+    roundRect(legendX, legendY, legendW, legendH, S * 0.004);
 
     ctx.fillStyle = '#ec4899';
     ctx.font = `600 ${FONT_LEGEND_TITLE}px 'Open Sans', sans-serif`;
@@ -352,31 +259,31 @@ function drawLegend() {
     ctx.textBaseline = 'top';
     let y = legendY + pad;
     ctx.fillText('Regions', legendX + pad, y);
-    y += lineH * 1.3;
+    y += lineH * 1.4;
 
     regions.forEach(region => {
         ctx.fillStyle = regionColors[region];
         ctx.fillRect(legendX + pad, y + 1, swatchSize, swatchSize);
-        ctx.fillStyle = '#999';
+        ctx.fillStyle = '#aaa';
         ctx.font = `400 ${FONT_LEGEND}px 'Open Sans', sans-serif`;
-        ctx.fillText(regionNames[region], legendX + pad + swatchSize + pad * 0.5, y);
+        ctx.fillText(regionNames[region], legendX + pad + swatchSize + pad * 0.6, y);
         y += lineH;
     });
 
-    y += lineH * 0.3;
-    ctx.fillStyle = '#444';
-    ctx.font = `300 ${FONT_ATTR}px 'Open Sans', sans-serif`;
+    y += lineH * 0.4;
+    ctx.fillStyle = '#555';
+    ctx.font = `300 ${FONT_ATTRIBUTION}px 'Open Sans', sans-serif`;
     ctx.fillText('CEPII Gravity V202211 (2020)', legendX + pad, y);
-    y += lineH * 0.75;
+    y += lineH * 0.8;
     ctx.fillText('5,444 flows \u00b7 $16.5T total', legendX + pad, y);
 }
 
 function drawAttribution() {
-    ctx.fillStyle = '#2a2a2a';
-    ctx.font = `400 ${FONT_ATTR}px 'Open Sans', sans-serif`;
+    ctx.fillStyle = '#333';
+    ctx.font = `400 ${FONT_ATTRIBUTION}px 'Open Sans', sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
-    ctx.fillText('Luke Steuber \u00b7 dr.eamer.dev/datavis', CENTER, S * 0.992);
+    ctx.fillText('Luke Steuber \u00b7 dr.eamer.dev/datavis', CENTER, S * 0.985);
 }
 
 function roundRect(x, y, w, h, r) {
@@ -399,30 +306,22 @@ function roundRect(x, y, w, h, r) {
 function renderStatic() {
     const { nodes, chords } = buildData();
 
-    // Background
     ctx.fillStyle = '#0a0e1a';
     ctx.fillRect(0, 0, S, S);
 
-    // Subtle guide circle
-    ctx.strokeStyle = 'rgba(255,255,255,0.025)';
-    ctx.lineWidth = Math.max(1, S * 0.0002);
+    ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+    ctx.lineWidth = Math.max(1, S * 0.0003);
     ctx.beginPath();
     ctx.arc(CENTER, CENTER, RADIUS, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Chords (small → large for layering)
     const maxVal = Math.max(...chords.map(c => c.value));
     chords.sort((a, b) => a.value - b.value);
     chords.forEach(c => drawChord(c, maxVal));
 
-    // Arcs
     nodes.forEach(drawArc);
+    nodes.forEach(drawLabel);
 
-    // Labels with collision avoidance
-    const labels = computeLabelLayout(nodes);
-    drawLabels(labels);
-
-    // Chrome
     drawTitle();
     if (SHOW_LEGEND) drawLegend();
     drawAttribution();
@@ -432,5 +331,8 @@ function renderStatic() {
 
 document.fonts.ready.then(renderStatic);
     </script>
+    <!-- GoatCounter Analytics -->
+    <script data-goatcounter="https://stats.dr.eamer.dev/count"
+            async src="https://stats.dr.eamer.dev/count.js"></script>
 </body>
 </html>
