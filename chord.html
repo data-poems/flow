@@ -205,15 +205,10 @@
                 • Chord thickness = bilateral trade flow
             </div>
 
-            <p style="font-size: 0.75rem; margin-top: 1.5rem; margin-bottom: 0.5rem; color: #888;">Data: CEPII Gravity V202211 (2020)<br>5,444 flows, $16.5T total volume</p>
+            <p style="font-size: 0.75rem; margin-top: 1.5rem; margin-bottom: 0.5rem; color: #888;">Data: CEPII Gravity V202211 (2020)<br><span id="coverage"></span><br><span id="omitted-coverage"></span></p>
 
             <div style="border-top: 1px solid rgba(255,255,255,0.1); padding-top: 1rem; margin-top: 1.5rem;">
                 <div style="display: flex; gap: 1.5rem; flex-wrap: wrap; font-size: 0.875rem;">
-                    <a href="https://lukesteuber.com" target="_blank" rel="noopener"
-                       style="color: #ec4899; text-decoration: none; display: flex; align-items: center; gap: 0.5rem;">
-                        <span>Created by Luke Steuber</span>
-                        <span style="opacity: 0.7;">↗</span>
-                    </a>
                     <a href="https://dr.eamer.dev/datavis" target="_blank" rel="noopener"
                        style="color: #ec4899; text-decoration: none; display: flex; align-items: center; gap: 0.5rem;">
                         <span>More visualizations</span>
@@ -231,6 +226,8 @@
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 const tooltip = document.getElementById('tooltip');
+document.getElementById('omitted-coverage').textContent =
+    `${OMITTED_TRADE_FLOWS.length} flows ($${OMITTED_TRADE_VOLUME.toFixed(1)}B) excluded: missing country metadata.`;
 
 let nodes = [];
 let chords = [];
@@ -277,7 +274,7 @@ function initData() {
         };
     });
     
-    TRADE_FLOWS.forEach(flow => {
+    NETWORK_TRADE_FLOWS.forEach(flow => {
         if (countryTrade[flow.from]) {
             countryTrade[flow.from].exports += flow.value;
             countryTrade[flow.from].total += flow.value;
@@ -342,7 +339,7 @@ function initData() {
     
     // Create chords and calculate stacking positions
     const countryIds = new Set(filteredCountries.map(c => c.id));
-    const allChords = TRADE_FLOWS
+    const allChords = NETWORK_TRADE_FLOWS
         .filter(f => countryIds.has(f.from) && countryIds.has(f.to))
         .map(f => {
             const source = nodes.find(n => n.id === f.from);
@@ -368,6 +365,10 @@ function initData() {
         chords = allChords;
     }
     
+
+    document.getElementById('coverage').textContent =
+        `${chords.length.toLocaleString('en-US')} shown flows, $${chords.reduce((sum, flow) => sum + flow.value, 0).toFixed(1)}B shown volume`;
+
     // Calculate chord stacking positions
     calculateChordPositions();
 }
@@ -599,7 +600,7 @@ function handlePointer(clientX, clientY, isTouch) {
             <h3>${hoveredNode.name}</h3>
             <div class="stat"><span>Region</span><span>${hoveredNode.region}</span></div>
             <div class="stat"><span>Trade Partners</span><span>${connectedChords.length}</span></div>
-            <div class="stat"><span>Total Trade</span><span>$${hoveredNode.totalTrade.toFixed(1)}B</span></div>
+            <div class="stat"><span>Trade with mapped countries</span><span>$${hoveredNode.totalTrade.toFixed(1)}B</span></div>
             <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.1);">
                 <div style="font-size: 10px; color: #ec4899; margin-bottom: 5px;">Top Partners:</div>
                 ${partners.map(p => `<div class="stat"><span>${p.name}</span><span>$${p.value.toFixed(1)}B</span></div>`).join('')}

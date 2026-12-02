@@ -2,6 +2,8 @@
 // Source: http://www.cepii.fr/CEPII/en/bdd_modele/bdd_modele_item.asp?id=8
 // 198 countries, 5444 bilateral trade flows
 // Total trade volume: $16528.5B
+// Third-party dataset: redistribution terms and required citation are unverified.
+// See README.md for source attribution, licensing limits, and mapped coverage.
 
 const COUNTRIES = [
   {
@@ -28614,3 +28616,11 @@ const TRADE_FLOWS = [
     "value": 0.575909938
   }
 ];
+
+// Network views require metadata for both endpoints; preserve the full extract above.
+const COUNTRY_IDS = new Set(COUNTRIES.map(country => country.id));
+const NETWORK_TRADE_FLOWS = TRADE_FLOWS.filter(flow =>
+    COUNTRY_IDS.has(flow.from) && COUNTRY_IDS.has(flow.to));
+const OMITTED_TRADE_FLOWS = TRADE_FLOWS.filter(flow =>
+    !COUNTRY_IDS.has(flow.from) || !COUNTRY_IDS.has(flow.to));
+const OMITTED_TRADE_VOLUME = OMITTED_TRADE_FLOWS.reduce((sum, flow) => sum + flow.value, 0);

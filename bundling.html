@@ -198,15 +198,10 @@
                 • Adjust bundling strength to see different layouts
             </div>
 
-            <p style="font-size: 0.75rem; margin-top: 1.5rem; margin-bottom: 0.5rem; color: #888;">Data: CEPII Gravity V202211 (2020)</p>
+            <p style="font-size: 0.75rem; margin-top: 1.5rem; margin-bottom: 0.5rem; color: #888;">Data: CEPII Gravity V202211 (2020)<br><span id="coverage"></span><br><span id="omitted-coverage"></span></p>
 
             <div style="border-top: 1px solid rgba(255,255,255,0.1); padding-top: 1rem; margin-top: 1.5rem;">
                 <div style="display: flex; gap: 1.5rem; flex-wrap: wrap; font-size: 0.875rem;">
-                    <a href="https://lukesteuber.com" target="_blank" rel="noopener"
-                       style="color: #3b82f6; text-decoration: none; display: flex; align-items: center; gap: 0.5rem;">
-                        <span>Created by Luke Steuber</span>
-                        <span style="opacity: 0.7;">↗</span>
-                    </a>
                     <a href="https://dr.eamer.dev/datavis" target="_blank" rel="noopener"
                        style="color: #3b82f6; text-decoration: none; display: flex; align-items: center; gap: 0.5rem;">
                         <span>More visualizations</span>
@@ -224,6 +219,8 @@
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 const tooltip = document.getElementById('tooltip');
+document.getElementById('omitted-coverage').textContent =
+    `${OMITTED_TRADE_FLOWS.length} flows ($${OMITTED_TRADE_VOLUME.toFixed(1)}B) excluded: missing country metadata.`;
 
 let nodes = [];
 let edges = [];
@@ -269,7 +266,7 @@ function initData() {
         };
     });
     
-    TRADE_FLOWS.forEach(flow => {
+    NETWORK_TRADE_FLOWS.forEach(flow => {
         if (countryTrade[flow.from]) {
             countryTrade[flow.from].exports += flow.value;
             countryTrade[flow.from].total += flow.value;
@@ -323,7 +320,7 @@ function initData() {
     
     // Create edges from trade flows
     const countryIds = new Set(filteredCountries.map(c => c.id));
-    edges = TRADE_FLOWS
+    edges = NETWORK_TRADE_FLOWS
         .filter(f => countryIds.has(f.from) && countryIds.has(f.to))
         .map(f => {
             const source = nodes.find(n => n.id === f.from);
@@ -340,6 +337,9 @@ function initData() {
             return null;
         })
         .filter(e => e !== null);
+
+    document.getElementById('coverage').textContent =
+        `${edges.length.toLocaleString('en-US')} shown flows, $${edges.reduce((sum, flow) => sum + flow.value, 0).toFixed(1)}B shown volume`;
 }
 
 function getBundledPath(edge) {
@@ -550,7 +550,7 @@ function handlePointer(clientX, clientY, isTouch) {
             <h3>${fullName}</h3>
             <div class="stat"><span>Region</span><span>${hoveredNode.region}</span></div>
             <div class="stat"><span>Trade Partners</span><span>${connectedEdges.length}</span></div>
-            <div class="stat"><span>Total Trade</span><span>$${hoveredNode.totalTrade.toFixed(1)}B</span></div>
+            <div class="stat"><span>Trade with mapped countries</span><span>$${hoveredNode.totalTrade.toFixed(1)}B</span></div>
         `;
     } else {
         tooltip.style.opacity = '0';

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Global Trade Chord Diagram — Print</title>
+    <title>Global Trade Chord Diagram: Print</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Open+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
@@ -50,7 +50,7 @@ const MAX_CHORD_W = S * 0.0035;
 const GAP_ANGLE = 0.004;
 const MIN_ARC_ANGLE = 0.008;
 
-// Font sizes — tuned for density: readable but compact
+// Font sizes tuned for density: readable but compact
 const FONT_TOP10 = Math.round(S * 13 / 1920);
 const FONT_TOP30 = Math.round(S * 10 / 1920);
 const FONT_ISO = Math.round(S * 7 / 1920);
@@ -95,7 +95,7 @@ function buildData() {
     COUNTRIES.forEach(c => {
         countryTrade[c.id] = { country: c, exports: 0, imports: 0, total: 0 };
     });
-    TRADE_FLOWS.forEach(flow => {
+    NETWORK_TRADE_FLOWS.forEach(flow => {
         if (countryTrade[flow.from]) {
             countryTrade[flow.from].exports += flow.value;
             countryTrade[flow.from].total += flow.value;
@@ -140,7 +140,7 @@ function buildData() {
     });
 
     const countryIds = new Set(ranked.map(c => c.id));
-    let allChords = TRADE_FLOWS
+    let allChords = NETWORK_TRADE_FLOWS
         .filter(f => countryIds.has(f.from) && countryIds.has(f.to))
         .map(f => {
             const source = nodes.find(n => n.id === f.from);
@@ -351,12 +351,12 @@ function drawTitle() {
     ctx.fillText('GLOBAL TRADE: CHORD DIAGRAM', CENTER, S * 0.012);
 }
 
-function drawLegend() {
+function drawLegend(chords) {
     const pad = S * 0.008;
     const swatchSize = S * 0.006;
     const lineH = S * 0.012;
-    const legendW = S * 0.14;
-    const legendH = lineH * 9.5 + pad * 2;
+    const legendW = S * 0.20;
+    const legendH = lineH * 11 + pad * 2;
     const legendX = S - legendW - S * 0.012;
     const legendY = S - legendH - S * 0.012;
 
@@ -387,15 +387,12 @@ function drawLegend() {
     ctx.font = `300 ${FONT_ATTR}px 'Open Sans', sans-serif`;
     ctx.fillText('CEPII Gravity V202211 (2020)', legendX + pad, y);
     y += lineH * 0.75;
-    ctx.fillText('5,444 flows \u00b7 $16.5T total', legendX + pad, y);
-}
-
-function drawAttribution() {
-    ctx.fillStyle = '#2a2a2a';
-    ctx.font = `400 ${FONT_ATTR}px 'Open Sans', sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText('Luke Steuber \u00b7 dr.eamer.dev/datavis', CENTER, S * 0.992);
+    const volume = chords.reduce((sum, chord) => sum + chord.value, 0);
+    ctx.fillText(`${chords.length.toLocaleString('en-US')} shown flows · $${volume.toFixed(1)}B`, legendX + pad, y);
+    y += lineH * 0.75;
+    ctx.fillText(`${OMITTED_TRADE_FLOWS.length} flows · $${OMITTED_TRADE_VOLUME.toFixed(1)}B excluded`, legendX + pad, y);
+    y += lineH * 0.75;
+    ctx.fillText('Excluded: missing country metadata', legendX + pad, y);
 }
 
 function roundRect(x, y, w, h, r) {
@@ -443,8 +440,7 @@ function renderStatic() {
 
     // Chrome
     drawTitle();
-    if (SHOW_LEGEND) drawLegend();
-    drawAttribution();
+    if (SHOW_LEGEND) drawLegend(chords);
 
     window.__RENDER_COMPLETE = true;
 }
